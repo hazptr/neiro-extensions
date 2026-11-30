@@ -46,12 +46,7 @@ class EpisodeBgm(
 
 // Naver audiocloud hands back a base64 blob that wraps the real, signed media URL.
 @Serializable
-class AudioTokenResponse(
-    val result: AudioTokenResult,
-)
-
-@Serializable
-class AudioTokenResult(
+class AudioToken(
     val playToken: String,
 )
 
@@ -63,4 +58,5 @@ class PlayToken(
 @Serializable
 class AudioInfo(
     val url: String,
+    val expireTime: Long,
 )

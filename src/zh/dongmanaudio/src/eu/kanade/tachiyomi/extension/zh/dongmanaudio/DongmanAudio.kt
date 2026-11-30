@@ -1,8 +1,5 @@
 package eu.kanade.tachiyomi.extension.zh.dongmanaudio
 
-import eu.kanade.tachiyomi.source.model.AudioCue
-import eu.kanade.tachiyomi.source.model.AudioTrack
-import eu.kanade.tachiyomi.source.model.ChapterAudio
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
@@ -161,35 +158,14 @@ abstract class DongmanAudio : KeiSource() {
             Page(i, imageUrl = element.attr("data-url"))
         }
 
-        // AudioTrack/AudioCue/ChapterAudio are compileOnly and absent from apps that predate them;
-        // runCatching turns the resulting LinkageError into "no music" instead of a dead chapter.
-        runCatching { attachBgm(document, pages) }
+        // One track per episode, named in an inline prismplayer script; it starts at the top (the page's start-image
+        // hook never matches) and doesn't loop.
+        val script = document.select("div#naverAudioPlayer script").joinToString("\n") { it.data() }
+        val music = bgmRegex.find(script)?.groupValues?.get(1)?.let { baseUrl.toHttpUrl().resolve(it)?.toString() }
+        // Neiro builds older than Page.backgroundMusicUrl read without music
+        if (music != null) runCatching { pages.forEach { it.backgroundMusicUrl = music } }
 
         return pages
-    }
-
-    /**
-     * Attaches the episode's background music to the first page.
-     *
-     * ChapterAudio/AudioTrack/AudioCue/Page.chapterAudio are compileOnly and absent from the built
-     * APK, so every reference to them stays in this one method, under the runCatching at the call
-     * site. The viewer page names the track in an inline prismplayer script. An episode has one
-     * track, which starts at the top (the page's start-image hook never matches), so a single cue
-     * covers every page. toPageIndex is exclusive, hence pages.size.
-     */
-    private fun attachBgm(document: Document, pages: List<Page>) {
-        if (pages.isEmpty()) return
-
-        val script = document.select("div#naverAudioPlayer script").joinToString("\n") { it.data() }
-        val src = bgmRegex.find(script)?.groupValues?.get(1) ?: return
-        val httpUrl = baseUrl.toHttpUrl().resolve(src) ?: return
-        val url = httpUrl.toString()
-        // Directory included: file names alone (e.g. "1.mp3") could repeat across episodes and share a cache entry
-        val trackId = httpUrl.pathSegments.takeLast(2).joinToString("/").substringBeforeLast('.')
-        pages[0].chapterAudio = ChapterAudio(
-            tracks = listOf(AudioTrack(id = trackId, url = url)),
-            cues = listOf(AudioCue(trackId = trackId, fromPageIndex = 0, toPageIndex = pages.size)),
-        )
     }
 
     private val bgmRegex = Regex("""["']?source["']?\s*:\s*["']([^"']+)["']""")

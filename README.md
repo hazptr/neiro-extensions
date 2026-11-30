@@ -4,10 +4,9 @@ Extensions for [Neiro](https://github.com/hazptr/neiro), a Mihon fork that plays
 provided by a source. It holds three extensions:
 
 - **Webtoons.com Audio** (`eu.kanade.tachiyomi.extension.all.webtoonsaudio`): the Webtoons.com
-  extension, plus the background music of sound episodes, attached to the chapter as a
-  `ChapterAudio` timeline. It has its own package and source IDs, so it installs next to
-  keiyoushi's Webtoons.com instead of replacing it. In an app without `ChapterAudio`, sound
-  episodes read normally, without music.
+  extension, plus the background music of sound episodes, each track on the pages it plays over.
+  It has its own package and source IDs, so it installs next to keiyoushi's Webtoons.com instead
+  of replacing it. In an app without page music, sound episodes read normally, without music.
 - **Naver Webtoon Audio** (`eu.kanade.tachiyomi.extension.ko.naveraudio`): the Naver Webtoon source
   from keiyoushi's Naver Comic, plus the background music of the episodes that have one. Those
   episodes end in a note (♫) in the chapter list. Challenge and Best Challenge are left out, as their
@@ -34,7 +33,7 @@ All three extensions then show up in the extension list.
 
 The build is keiyoushi's. Extensions compile against
 [neiro-extensions-lib](https://github.com/hazptr/neiro-extensions-lib), keiyoushi's extensions-lib
-plus the `ChapterAudio` types.
+plus `Page.backgroundMusicUrl`.
 
 ```
 ./gradlew :src:all:webtoons:assembleRelease

@@ -1,8 +1,5 @@
 package eu.kanade.tachiyomi.extension.ko.naveraudio
 
-import eu.kanade.tachiyomi.source.model.AudioCue
-import eu.kanade.tachiyomi.source.model.AudioTrack
-import eu.kanade.tachiyomi.source.model.ChapterAudio
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
@@ -18,9 +15,7 @@ import keiyoushi.utils.parseAs
 import keiyoushi.utils.tryParseDate
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Response
-import org.jsoup.nodes.Document
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -149,32 +144,12 @@ abstract class NaverAudio : KeiSource() {
 
         val pages = urls.mapIndexed { index, url -> Page(index, imageUrl = url) }
 
-        // AudioTrack/AudioCue/ChapterAudio are compileOnly and absent from apps that predate them;
-        // runCatching turns the resulting LinkageError into "no music" instead of a dead chapter.
-        runCatching { attachBgm(document, pages) }
+        // One track per episode, from the top, not looping. Older episodes point at `/bgsound/<uuid>.mp3` without the
+        // `bgm_` prefix: real tracks too (HEAD reports length 0, GET returns the audio).
+        val music = document.selectFirst("audio#bgmPlayer source[src]")?.attr("abs:src")
+        // Neiro builds older than Page.backgroundMusicUrl read without music
+        if (music != null) runCatching { pages.forEach { it.backgroundMusicUrl = music } }
 
         return pages
-    }
-
-    /**
-     * Attaches the episode's background music to the first page.
-     *
-     * ChapterAudio/AudioTrack/AudioCue/Page.chapterAudio are compileOnly and absent from the built
-     * APK, so every reference to them stays in this one method, under the runCatching at the call
-     * site. An episode has at most one track, which starts at the top and does not loop, so a
-     * single cue covers every page. toPageIndex is exclusive, hence pages.size.
-     *
-     * Older episodes point at `/bgsound/<uuid>.mp3` without the `bgm_` prefix. Those are real
-     * tracks too (a HEAD request reports length 0, a GET returns the audio), so both kinds are used.
-     */
-    private fun attachBgm(document: Document, pages: List<Page>) {
-        if (pages.isEmpty()) return
-
-        val src = document.selectFirst("audio#bgmPlayer source[src]")?.attr("abs:src") ?: return
-        val trackId = src.toHttpUrl().pathSegments.last().substringBeforeLast('.')
-        pages[0].chapterAudio = ChapterAudio(
-            tracks = listOf(AudioTrack(id = trackId, url = src)),
-            cues = listOf(AudioCue(trackId = trackId, fromPageIndex = 0, toPageIndex = pages.size)),
-        )
     }
 }
