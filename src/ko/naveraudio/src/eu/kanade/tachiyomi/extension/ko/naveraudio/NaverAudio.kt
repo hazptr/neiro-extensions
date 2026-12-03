@@ -1,15 +1,15 @@
 package eu.kanade.tachiyomi.extension.ko.naveraudio
 
 import eu.kanade.tachiyomi.source.model.FilterList
-import eu.kanade.tachiyomi.source.model.MangasPage
-import eu.kanade.tachiyomi.source.model.Page
-import eu.kanade.tachiyomi.source.model.SChapter
-import eu.kanade.tachiyomi.source.model.SManga
-import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import keiyoushi.annotation.Source
 import keiyoushi.network.Fetch
 import keiyoushi.network.get
 import keiyoushi.source.KeiSource
+import keiyoushi.source.SMangaUpdate
+import keiyoushi.source.model.MangasPage
+import keiyoushi.source.model.Page
+import keiyoushi.source.model.SChapter
+import keiyoushi.source.model.SManga
 import keiyoushi.utils.asJsoup
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.tryParseDate
@@ -37,7 +37,7 @@ abstract class NaverAudio : KeiSource() {
 
     // ============================== Popular ==============================
 
-    override suspend fun getPopularManga(page: Int): MangasPage = client.get("$mobileUrl/$mType/weekday?sort=ALL_READER", Fetch.DOCUMENT).let(::parseMangaList)
+    override suspend fun getPopularMangaList(page: Int): MangasPage = client.get("$mobileUrl/$mType/weekday?sort=ALL_READER", Fetch.DOCUMENT).let(::parseMangaList)
 
     private fun parseMangaList(response: Response): MangasPage {
         val document = response.asJsoup()
@@ -57,7 +57,7 @@ abstract class NaverAudio : KeiSource() {
 
     // ============================== Latest ===============================
 
-    override suspend fun getLatestUpdates(page: Int): MangasPage = client.get("$mobileUrl/$mType/weekday?sort=UPDATE", Fetch.DOCUMENT).let(::parseMangaList)
+    override suspend fun getLatestMangaList(page: Int): MangasPage = client.get("$mobileUrl/$mType/weekday?sort=UPDATE", Fetch.DOCUMENT).let(::parseMangaList)
 
     // ============================== Search ===============================
 
@@ -76,20 +76,30 @@ abstract class NaverAudio : KeiSource() {
         fetchChapters: Boolean,
     ): SMangaUpdate = coroutineScope {
         val titleId = manga.titleId()
+        // The first list page serves both the details' rating and the start of the chapter list
+        val firstPage = async { fetchChapterPage(titleId, 1) }
 
         val details = if (fetchDetails) {
             async {
                 client.get("$baseUrl/api/article/list/info?titleId=$titleId", Fetch.XHR)
                     .parseAs<Manga>()
                     .toSManga(mType)
-                    .apply { url = manga.url }
+                    .apply {
+                        url = manga.url
+                        language = lang
+                        readingMode = SManga.ReadingMode.LongStrip
+                        // No series rating on the site: the mean of the latest episodes' scores
+                        rating = firstPage.await().articleList.mapNotNull { it.starScore }
+                            .takeIf { it.isNotEmpty() }
+                            ?.let { SManga.Rating(it.average(), 10) }
+                    }
             }
         } else {
             null
         }
 
         val chapterList = if (fetchChapters) {
-            async { fetchChapterList(titleId) }
+            async { fetchChapterList(titleId, firstPage.await()) }
         } else {
             null
         }
@@ -102,23 +112,23 @@ abstract class NaverAudio : KeiSource() {
 
     // ============================= Chapters ==============================
 
-    private suspend fun fetchChapterList(titleId: String): List<SChapter> {
+    private suspend fun fetchChapterPage(titleId: String, page: Int) = client.get("$baseUrl/api/article/list?titleId=$titleId&page=$page", Fetch.XHR)
+        .parseAs<ApiMangaChapterListResponse>()
+
+    private suspend fun fetchChapterList(titleId: String, firstPage: ApiMangaChapterListResponse): List<SChapter> {
         val chapters = mutableListOf<SChapter>()
-        var page = 1
+        var result = firstPage
 
         while (true) {
-            val result = client.get("$baseUrl/api/article/list?titleId=$titleId&page=$page", Fetch.XHR)
-                .parseAs<ApiMangaChapterListResponse>()
-
             chapters.addAll(
-                result.articleList.map { chapter ->
+                (result.chargeFolderArticleList + result.articleList).map { chapter ->
                     chapter.toSChapter(mType, result.titleId, ::parseChapterDate)
                 },
             )
 
             if (!result.hasNextPage) break
 
-            page = result.pageInfo.nextPage
+            result = fetchChapterPage(titleId, result.pageInfo.nextPage)
         }
 
         return chapters
@@ -147,8 +157,7 @@ abstract class NaverAudio : KeiSource() {
         // One track per episode, from the top, not looping. Older episodes point at `/bgsound/<uuid>.mp3` without the
         // `bgm_` prefix: real tracks too (HEAD reports length 0, GET returns the audio).
         val music = document.selectFirst("audio#bgmPlayer source[src]")?.attr("abs:src")
-        // Neiro builds older than Page.backgroundMusicUrl read without music
-        if (music != null) runCatching { pages.forEach { it.backgroundMusicUrl = music } }
+        if (music != null) pages.forEach { it.backgroundMusicUrl = music }
 
         return pages
     }

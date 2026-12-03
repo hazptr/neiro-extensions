@@ -23,6 +23,9 @@ internal object AppSupport {
 
     private const val MODEL = "eu.kanade.tachiyomi.source.model"
 
+    // An app can declare a class under the same name with other constructors (tachiyomix 1.7's Rating(score, votes))
+    private fun hasConstructor(cls: String, vararg params: Class<*>) = runCatching { Class.forName("$MODEL.$cls").getConstructor(*params) }.isSuccess
+
     val altTitles by lazy { "setAltTitles(java.util.List)" in manga }
     val banner by lazy { "setBanner(java.lang.String)" in manga }
     val mangaLanguage by lazy { "setLanguage(java.lang.String)" in manga }
@@ -31,9 +34,15 @@ internal object AppSupport {
     val score by lazy { "setScore(java.lang.Integer)" in manga }
     val genres by lazy { "setGenres(java.util.List)" in manga }
     val readingMode by lazy { "setReadingMode($MODEL.SManga\$ReadingMode)" in manga }
-    val rating by lazy { "setRating($MODEL.SManga\$Rating)" in manga }
+    val rating by lazy {
+        "setRating($MODEL.SManga\$Rating)" in manga &&
+            hasConstructor("SManga\$Rating", Double::class.java, Int::class.java, Int::class.javaObjectType)
+    }
     val trackers by lazy { "setTrackers(java.util.Map)" in manga }
-    val links by lazy { "setLinks(java.util.List)" in manga }
+    val links by lazy {
+        "setLinks(java.util.List)" in manga &&
+            hasConstructor("SManga\$Link", String::class.java, String::class.java, String::class.java)
+    }
 
     val number by lazy { "setNumber(java.lang.String)" in chapter }
     val volume by lazy { "setVolume(java.lang.String)" in chapter }
@@ -41,7 +50,9 @@ internal object AppSupport {
     val chapterLanguage by lazy { "setLanguage(java.lang.String)" in chapter }
     val contentAccess by lazy { "setContentAccess($MODEL.SChapter\$ContentAccess)" in chapter }
     val note by lazy { "setNote(java.lang.String)" in chapter }
-    val thumbnail by lazy { "setThumbnail($MODEL.ThumbnailInfo)" in chapter }
+    val thumbnail by lazy {
+        "setThumbnail($MODEL.ThumbnailInfo)" in chapter && hasConstructor("ThumbnailInfo", String::class.java, Double::class.java)
+    }
 
     val backgroundMusicUrl by lazy { "setBackgroundMusicUrl(java.lang.String)" in page }
 }

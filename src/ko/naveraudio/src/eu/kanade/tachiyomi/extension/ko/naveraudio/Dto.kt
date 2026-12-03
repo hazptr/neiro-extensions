@@ -1,7 +1,7 @@
 package eu.kanade.tachiyomi.extension.ko.naveraudio
 
-import eu.kanade.tachiyomi.source.model.SChapter
-import eu.kanade.tachiyomi.source.model.SManga
+import keiyoushi.source.model.SChapter
+import keiyoushi.source.model.SManga
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -18,6 +18,8 @@ class ApiMangaChapterListResponse(
     val pageInfo: PageInfo,
     val titleId: Int,
     val articleList: List<MangaChapter>,
+    // Paid episodes ahead of the free ones, on the first page only
+    val chargeFolderArticleList: List<MangaChapter> = emptyList(),
 ) {
     val hasNextPage: Boolean get() = pageInfo.nextPage != 0
 }
@@ -33,12 +35,24 @@ class MangaChapter(
     private val subtitle: String,
     private val no: Int,
     private val bgm: Boolean = false,
+    private val thumbnailUrl: String?,
+    private val charge: Boolean = false,
+    /** Readers' 0-10 score of this episode; paid episodes have none. */
+    val starScore: Double? = null,
 ) {
     fun toSChapter(mType: String, titleId: Int, parseDate: (String) -> Long) = SChapter.create().apply {
         url = "/$mType/detail?titleId=$titleId&no=$no"
         name = if (bgm) "$subtitle ♫" else subtitle
-        chapter_number = no.toFloat()
-        date_upload = parseDate(serviceDateDescription)
+        number = no.toString()
+        // 202x120, as the site's episode list shows them
+        thumbnail = thumbnailUrl?.let { SChapter.Thumbnail(it, 202.0 / 120) }
+        if (charge) {
+            // Paid until it turns free: the description says when ("N일 후 무료"), in days
+            contentAccess = SChapter.ContentAccess.Locked
+            note = serviceDateDescription
+        } else {
+            date_upload = parseDate(serviceDateDescription)
+        }
     }
 }
 
@@ -51,6 +65,7 @@ class Manga(
     private val rest: Boolean = false,
     private val communityArtists: List<Author> = emptyList(),
     private val synopsis: String = "",
+    private val curationTagList: List<CurationTag> = emptyList(),
 ) {
     fun toSManga(mType: String) = SManga.create().apply {
         title = titleName
@@ -63,8 +78,14 @@ class Manga(
             finished -> SManga.COMPLETED
             else -> SManga.ONGOING
         }
+        genres = curationTagList.map { it.tagName }
     }
 }
+
+@Serializable
+class CurationTag(
+    val tagName: String,
+)
 
 @Serializable
 class Author(

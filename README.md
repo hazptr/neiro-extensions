@@ -31,9 +31,10 @@ All three extensions then show up in the extension list.
 
 ## Building
 
-The build is keiyoushi's. Extensions compile against
-[neiro-extensions-lib](https://github.com/hazptr/neiro-extensions-lib), keiyoushi's extensions-lib
-plus `Page.backgroundMusicUrl`.
+The build is keiyoushi's. Extensions compile against the `stub` module: keiyoushi's extensions-lib
+plus the preview series and chapter metadata and `Page.backgroundMusicUrl`. Sources build
+core's models, and core hands the app only the members it has, so the extensions also run on apps
+without them.
 
 ```
 ./gradlew :src:all:webtoons:assembleRelease

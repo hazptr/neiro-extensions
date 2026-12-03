@@ -1,15 +1,15 @@
 package eu.kanade.tachiyomi.extension.zh.dongmanaudio
 
 import eu.kanade.tachiyomi.source.model.FilterList
-import eu.kanade.tachiyomi.source.model.MangasPage
-import eu.kanade.tachiyomi.source.model.Page
-import eu.kanade.tachiyomi.source.model.SChapter
-import eu.kanade.tachiyomi.source.model.SManga
-import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import keiyoushi.annotation.Source
 import keiyoushi.network.Fetch
 import keiyoushi.network.get
 import keiyoushi.source.KeiSource
+import keiyoushi.source.SMangaUpdate
+import keiyoushi.source.model.MangasPage
+import keiyoushi.source.model.Page
+import keiyoushi.source.model.SChapter
+import keiyoushi.source.model.SManga
 import keiyoushi.utils.asJsoup
 import keiyoushi.utils.tryParseDate
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -22,7 +22,7 @@ import java.util.Locale
 @Source
 abstract class DongmanAudio : KeiSource() {
 
-    override suspend fun getPopularManga(page: Int): MangasPage {
+    override suspend fun getPopularMangaList(page: Int): MangasPage {
         val document = client.get("$baseUrl/dailySchedule", Fetch.DOCUMENT).asJsoup()
 
         val entries = document.select("div#dailyList .daily_section li a, div.daily_lst.comp li a")
@@ -38,7 +38,7 @@ abstract class DongmanAudio : KeiSource() {
         thumbnail_url = element.selectFirst("img")?.attr("abs:src")
     }
 
-    override suspend fun getLatestUpdates(page: Int): MangasPage {
+    override suspend fun getLatestMangaList(page: Int): MangasPage {
         val document = client.get("$baseUrl/dailySchedule?sortOrder=UPDATE&webtoonCompleteType=ONGOING", Fetch.DOCUMENT).asJsoup()
         val day = when (Calendar.getInstance().get(Calendar.DAY_OF_WEEK)) {
             Calendar.SUNDAY -> "div._list_SUNDAY"
@@ -100,7 +100,8 @@ abstract class DongmanAudio : KeiSource() {
                 ?: detailElement?.selectFirst(".author_area")?.ownText()
             artist = detailElement?.selectFirst(".author:nth-of-type(2)")?.ownText()
                 ?: detailElement?.selectFirst(".author_area")?.ownText() ?: author
-            genre = detailElement?.select(".genre").orEmpty().joinToString { it.text() }
+            // One element, genres separated by spaces: "古风 少年"
+            genres = detailElement?.select(".genre").orEmpty().flatMap { it.text().split(' ') }.filter(String::isNotBlank)
             description = infoElement?.selectFirst("p.summary")?.text()
             status = with(infoElement?.selectFirst("p.day_info")?.text().orEmpty()) {
                 when {
@@ -109,6 +110,12 @@ abstract class DongmanAudio : KeiSource() {
                     else -> SManga.UNKNOWN
                 }
             }
+            language = lang
+            readingMode = SManga.ReadingMode.LongStrip
+            banner = document.selectFirst(".detail_bg[style]")?.attr("style")
+                ?.let { backgroundUrlRegex.find(it)?.groupValues?.get(1) }
+            rating = document.selectFirst("#_starScoreAverage")?.text()?.toDoubleOrNull()
+                ?.let { SManga.Rating(it, 10) }
             thumbnail_url = run {
                 val picElement = document.selectFirst("#content > div.cont_box > div.detail_body")
                 val discoverPic = document.selectFirst("#content > div.cont_box > div.detail_header > span.thmb")
@@ -147,7 +154,16 @@ abstract class DongmanAudio : KeiSource() {
         name = if (element.selectFirst("em.ico_bgm") != null) "$subtitle ♫" else subtitle
         setUrlWithoutDomain(element.selectFirst("a")!!.absUrl("href"))
         date_upload = dateFormat.tryParseDate(element.selectFirst("span.date")?.text())
+        number = element.selectFirst("span.tx")?.text()?.removePrefix("#")?.takeIf { it.toIntOrNull() != null }
+        thumbnail = element.selectFirst(".thmb img[src]")?.let { img ->
+            val width = img.attr("width").toDoubleOrNull()
+            val height = img.attr("height").toDoubleOrNull()
+            val aspectRatio = if (width != null && height != null && height > 0) width / height else 1.0
+            SChapter.Thumbnail(img.absUrl("src"), aspectRatio)
+        }
     }
+
+    private val backgroundUrlRegex = Regex("""url\(['"]?([^'")]+)""")
 
     private val dateFormat = DateTimeFormatter.ofPattern("yyyy-M-d", Locale.ENGLISH)
 
@@ -162,8 +178,7 @@ abstract class DongmanAudio : KeiSource() {
         // hook never matches) and doesn't loop.
         val script = document.select("div#naverAudioPlayer script").joinToString("\n") { it.data() }
         val music = bgmRegex.find(script)?.groupValues?.get(1)?.let { baseUrl.toHttpUrl().resolve(it)?.toString() }
-        // Neiro builds older than Page.backgroundMusicUrl read without music
-        if (music != null) runCatching { pages.forEach { it.backgroundMusicUrl = music } }
+        if (music != null) pages.forEach { it.backgroundMusicUrl = music }
 
         return pages
     }

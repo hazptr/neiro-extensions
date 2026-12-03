@@ -6,11 +6,6 @@ import androidx.preference.SwitchPreferenceCompat
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
-import eu.kanade.tachiyomi.source.model.MangasPage
-import eu.kanade.tachiyomi.source.model.Page
-import eu.kanade.tachiyomi.source.model.SChapter
-import eu.kanade.tachiyomi.source.model.SManga
-import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import keiyoushi.annotation.Source
 import keiyoushi.lib.textinterceptor.TextInterceptor
 import keiyoushi.lib.textinterceptor.TextInterceptorHelper
@@ -20,6 +15,11 @@ import keiyoushi.network.fetch
 import keiyoushi.network.get
 import keiyoushi.network.rateLimit
 import keiyoushi.source.KeiSource
+import keiyoushi.source.SMangaUpdate
+import keiyoushi.source.model.MangasPage
+import keiyoushi.source.model.Page
+import keiyoushi.source.model.SChapter
+import keiyoushi.source.model.SManga
 import keiyoushi.utils.asJsoup
 import keiyoushi.utils.firstInstanceOrNull
 import keiyoushi.utils.getPreferencesLazy
@@ -44,7 +44,9 @@ import org.jsoup.nodes.Element
 import org.jsoup.parser.Parser
 import java.net.SocketException
 import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
 import java.util.Calendar
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
@@ -93,7 +95,7 @@ abstract class Webtoons :
 
     private val preferences by getPreferencesLazy()
 
-    override suspend fun getPopularManga(page: Int): MangasPage {
+    override suspend fun getPopularMangaList(page: Int): MangasPage {
         val ranking = when (page) {
             1 -> "trending"
             2 -> "popular"
@@ -115,7 +117,7 @@ abstract class Webtoons :
         thumbnail_url = element.selectFirst("img")?.absUrl("src")
     }
 
-    override suspend fun getLatestUpdates(page: Int): MangasPage {
+    override suspend fun getLatestMangaList(page: Int): MangasPage {
         val day = when (Calendar.getInstance().get(Calendar.DAY_OF_WEEK)) {
             Calendar.MONDAY -> "monday"
             Calendar.TUESDAY -> "tuesday"
@@ -191,7 +193,7 @@ abstract class Webtoons :
                 genre != null -> if ((type == "canvas" && genre.canvas != null) || genre.originals == null) genre.canvas else genre.originals
                 type == "canvas" -> "canvas/list?genreTab=ALL"
                 type == "originals" -> "ranking/originals"
-                else -> return getPopularManga(page)
+                else -> return getPopularMangaList(page)
             }!!
             return browseManga(path, filters.firstInstanceOrNull<SortFilter>()?.selected, page)
         }
@@ -250,7 +252,7 @@ abstract class Webtoons :
             }
         }
 
-        return getMangaUpdate(manga, emptyList(), fetchDetails = true, fetchChapters = false).manga
+        return fetchMangaUpdate(manga, emptyList(), fetchDetails = true, fetchChapters = false).manga()
     }
 
     override suspend fun fetchMangaUpdate(
@@ -278,7 +280,7 @@ abstract class Webtoons :
                 ?: detailElement?.selectFirst(".author_area")?.ownText()
             artist = detailElement?.selectFirst(".author:nth-of-type(2)")?.ownText()
                 ?: detailElement?.selectFirst(".author_area")?.ownText() ?: author
-            genre = detailElement?.select(".genre").orEmpty().joinToString { it.text() }
+            genres = detailElement?.select(".genre").orEmpty().map { it.text() }
             description = infoElement?.selectFirst("p.summary")?.text()
             status = with(infoElement?.selectFirst("p.day_info")?.text().orEmpty()) {
                 when {
@@ -287,6 +289,12 @@ abstract class Webtoons :
                     else -> SManga.UNKNOWN
                 }
             }
+            language = lang
+            originalLanguage = document.selectFirst("script:containsData(sourceLanguage)")?.data()
+                ?.let { SOURCE_LANGUAGE_REGEX.find(it)?.groupValues?.get(1) }?.let(SOURCE_LANGUAGES::get)
+            readingMode = SManga.ReadingMode.LongStrip
+            banner = document.selectFirst(".detail_bg[style]")?.attr("style")
+                ?.let { BACKGROUND_URL_REGEX.find(it)?.groupValues?.get(1) }
             thumbnail_url = run {
                 val bannerFile = document.selectFirst(".detail_header .thmb img")
                     ?.absUrl("src")
@@ -406,7 +414,7 @@ abstract class Webtoons :
             }
         }
 
-        val numberFormatter = DecimalFormat("#.##")
+        val numberFormatter = DecimalFormat("#.##", DecimalFormatSymbols.getInstance(Locale.ROOT))
         return chapters.map { episode ->
             SChapter.create().apply {
                 this.url = episode.viewerLink
@@ -418,7 +426,8 @@ abstract class Webtoons :
                     }
                 }
                 date_upload = episode.exposureDateMillis
-                chapter_number = episode.chapterNumber
+                number = numberFormatter.format(episode.chapterNumber)
+                thumbnail = episode.thumbnail?.let { SChapter.Thumbnail("$THUMBNAIL_HOST$it?type=f160_151", 160.0 / 151) }
             }
         }.asReversed()
     }
@@ -469,7 +478,7 @@ abstract class Webtoons :
         }
 
         // After the author's notes, so a track still playing at the end of the episode covers that page too.
-        // runCatching: Neiro builds older than Page.backgroundMusicUrl, or a changed bgm list, read without music.
+        // runCatching: a changed bgm list reads without music.
         runCatching {
             document.selectFirst("script:containsData(__audioProperties__)")?.data()
                 ?.let { BGM_LIST_REGEX.find(it)?.groupValues?.get(1)?.parseAs<List<EpisodeBgm>>() }
@@ -558,6 +567,22 @@ abstract class Webtoons :
 private const val AUDIO_HOST = "apis.naver.com"
 private const val AUDIO_TOKEN_PATH = "/audiocweb/audiocplayogwweb/play/audio/"
 private val AUDIO_URL_MARGIN = 5.minutes
+
+// Episode thumbnails as the site's own episode list loads them: 160x151, cropped to fill
+private const val THUMBNAIL_HOST = "https://webtoon-phinf.pstatic.net"
+private val BACKGROUND_URL_REGEX = Regex("""url\(['"]?([^'")]+)""")
+
+// Canvas pages name the language a series was made in
+private val SOURCE_LANGUAGE_REGEX = Regex("""sourceLanguage:\s*"([A-Z_]+)"""")
+private val SOURCE_LANGUAGES = mapOf(
+    "ENGLISH" to "en",
+    "INDONESIAN" to "id",
+    "THAI" to "th",
+    "SPANISH" to "es",
+    "FRENCH" to "fr",
+    "TRADITIONAL_CHINESE" to "zh-Hant",
+    "GERMAN" to "de",
+)
 private val BGM_LIST_REGEX = Regex("""episodeBgmList:\s*(\[.*])""")
 
 private const val SHOW_AUTHORS_NOTES_KEY = "showAuthorsNotes"
