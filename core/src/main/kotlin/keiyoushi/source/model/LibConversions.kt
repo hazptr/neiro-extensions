@@ -2,11 +2,11 @@ package keiyoushi.source.model
 
 import keiyoushi.utils.MarkdownDescription
 import java.math.BigDecimal
+import kotlin.math.roundToInt
 import eu.kanade.tachiyomi.source.model.MangasPage as LibMangasPage
 import eu.kanade.tachiyomi.source.model.Page as LibPage
 import eu.kanade.tachiyomi.source.model.SChapter as LibSChapter
 import eu.kanade.tachiyomi.source.model.SManga as LibSManga
-import eu.kanade.tachiyomi.source.model.ThumbnailInfo as LibThumbnailInfo
 
 /**
  * Which of the lib's newer members the app has. An app has one when it declares it with the lib's name and JVM
@@ -23,25 +23,26 @@ internal object AppSupport {
 
     private const val MODEL = "eu.kanade.tachiyomi.source.model"
 
-    // An app can declare a class under the same name with other constructors (tachiyomix 1.7's Rating(score, votes))
+    // An app can declare a class under the same name with other constructors
     private fun hasConstructor(cls: String, vararg params: Class<*>) = runCatching { Class.forName("$MODEL.$cls").getConstructor(*params) }.isSuccess
 
     val altTitles by lazy { "setAltTitles(java.util.List)" in manga }
     val banner by lazy { "setBanner(java.lang.String)" in manga }
     val mangaLanguage by lazy { "setLanguage(java.lang.String)" in manga }
     val originalLanguage by lazy { "setOriginalLanguage(java.lang.String)" in manga }
-    val sexualContent by lazy { "setSexualContent($MODEL.SManga\$SexualContent)" in manga }
-    val score by lazy { "setScore(java.lang.Integer)" in manga }
+    val contentRating by lazy { "setContentRating($MODEL.SManga\$ContentRating)" in manga }
     val genres by lazy { "setGenres(java.util.List)" in manga }
     val readingMode by lazy { "setReadingMode($MODEL.SManga\$ReadingMode)" in manga }
     val rating by lazy {
         "setRating($MODEL.SManga\$Rating)" in manga &&
-            hasConstructor("SManga\$Rating", Double::class.java, Int::class.java, Int::class.javaObjectType)
+            hasConstructor("SManga\$Rating", Int::class.java, Int::class.javaObjectType)
     }
-    val trackers by lazy { "setTrackers(java.util.Map)" in manga }
-    val links by lazy {
-        "setLinks(java.util.List)" in manga &&
-            hasConstructor("SManga\$Link", String::class.java, String::class.java, String::class.java)
+    val trackers by lazy {
+        "setTrackers(java.util.Map)" in manga && runCatching { Class.forName("$MODEL.SManga\$Tracker") }.isSuccess
+    }
+    val externalLinks by lazy {
+        "setExternalLinks(java.util.List)" in manga &&
+            hasConstructor("SManga\$ExternalLink", String::class.java, String::class.java, String::class.java)
     }
 
     val number by lazy { "setNumber(java.lang.String)" in chapter }
@@ -51,7 +52,8 @@ internal object AppSupport {
     val contentAccess by lazy { "setContentAccess($MODEL.SChapter\$ContentAccess)" in chapter }
     val note by lazy { "setNote(java.lang.String)" in chapter }
     val thumbnail by lazy {
-        "setThumbnail($MODEL.ThumbnailInfo)" in chapter && hasConstructor("ThumbnailInfo", String::class.java, Double::class.java)
+        "setThumbnail($MODEL.SChapter\$Thumbnail)" in chapter &&
+            hasConstructor("SChapter\$Thumbnail", String::class.java, Double::class.java)
     }
 
     val backgroundMusicUrl by lazy { "setBackgroundMusicUrl(java.lang.String)" in page }
@@ -74,21 +76,30 @@ internal fun SManga.toLib(): LibSManga = LibSManga.create().also {
     if (AppSupport.banner) it.banner = banner
     if (AppSupport.mangaLanguage) it.language = language
     if (AppSupport.originalLanguage) it.originalLanguage = originalLanguage
-    if (AppSupport.sexualContent) it.sexualContent = LibSManga.SexualContent.valueOf(sexualContent.name)
-    if (AppSupport.score) it.score = score
+    if (AppSupport.contentRating) it.contentRating = contentRating?.let { r -> LibSManga.ContentRating.valueOf(r.name) }
     if (AppSupport.genres) it.genres = genres
     if (AppSupport.readingMode) it.readingMode = readingMode?.let { mode -> LibSManga.ReadingMode.valueOf(mode.name) }
-    if (AppSupport.rating) it.rating = rating?.let { r -> LibSManga.Rating(r.value, r.max, r.votes) }
-    if (AppSupport.trackers) it.trackers = trackers
-    if (AppSupport.links) it.links = links.map { l -> LibSManga.Link(l.label, l.url, l.language) }
+    if (AppSupport.rating) it.rating = rating?.percent()?.let { score -> LibSManga.Rating(score, rating?.votes) }
+    if (AppSupport.trackers) it.trackers = trackers.toLibTrackers()
+    if (AppSupport.externalLinks) it.externalLinks = links.map { l -> LibSManga.ExternalLink(l.label, l.url, l.language) }
 }
+
+/** The rating as the lib's percentile score, rounded; null when it isn't one from 0 to 100. */
+private fun SManga.Rating.percent(): Int? {
+    if (max <= 0 || !value.isFinite()) return null
+    return (value / max * 100).roundToInt().takeIf { it in 0..100 }
+}
+
+/** Trackers by the lib's enum, matched to core's keys by name; keys it doesn't know are dropped. */
+private fun Map<String, String>.toLibTrackers(): Map<LibSManga.Tracker, String> = entries.mapNotNull { (key, id) ->
+    LibSManga.Tracker.entries.firstOrNull { it.name.equals(key, ignoreCase = true) }?.let { it to id }
+}.toMap()
 
 /** The description, with what the app can't show itself put in where it has a place: rating, alt titles, links. */
 private fun SManga.fallbackDescription(): String? {
-    val appShowsRating = (AppSupport.rating && rating != null) || (AppSupport.score && score != null)
-    val shownRating = if (appShowsRating) null else rating ?: score?.let { SManga.Rating(it / 10.0, 10) }
+    val shownRating = rating.takeUnless { AppSupport.rating }
     val shownAltTitles = altTitles.takeUnless { AppSupport.altTitles }.orEmpty()
-    val shownLinks = links.takeUnless { AppSupport.links }.orEmpty()
+    val shownLinks = links.takeUnless { AppSupport.externalLinks }.orEmpty()
     if (shownRating == null && shownAltTitles.isEmpty() && shownLinks.isEmpty()) return description
 
     return MarkdownDescription.Builder()
@@ -116,13 +127,12 @@ internal fun LibSManga.toCore(): SManga = SManga().also {
     if (AppSupport.banner) it.banner = banner
     if (AppSupport.mangaLanguage) it.language = language
     if (AppSupport.originalLanguage) it.originalLanguage = originalLanguage
-    if (AppSupport.sexualContent) it.sexualContent = SManga.SexualContent.valueOf(sexualContent.name)
-    if (AppSupport.score) it.score = score
+    if (AppSupport.contentRating) it.contentRating = contentRating?.let { r -> SManga.ContentRating.valueOf(r.name) }
     it.genres = (if (AppSupport.genres) genres else null).orEmpty().ifEmpty { genre.splitList() }
     if (AppSupport.readingMode) it.readingMode = readingMode?.let { mode -> SManga.ReadingMode.valueOf(mode.name) }
-    if (AppSupport.rating) it.rating = rating?.let { r -> SManga.Rating(r.value, r.max, r.votes) }
-    if (AppSupport.trackers) it.trackers = trackers
-    if (AppSupport.links) it.links = links.map { l -> SManga.Link(l.label, l.url, l.language) }
+    if (AppSupport.rating) it.rating = rating?.let { r -> SManga.Rating(r.score / 10.0, 10, r.votes) }
+    if (AppSupport.trackers) it.trackers = trackers.entries.associate { (tracker, id) -> tracker.name.lowercase() to id }
+    if (AppSupport.externalLinks) it.links = externalLinks.map { l -> SManga.Link(l.label, l.url, l.language) }
 }
 
 internal fun SChapter.toLib(): LibSChapter = LibSChapter.create().also {
@@ -139,7 +149,7 @@ internal fun SChapter.toLib(): LibSChapter = LibSChapter.create().also {
     if (AppSupport.chapterLanguage) it.language = language
     if (AppSupport.contentAccess) it.contentAccess = contentAccess.toLib()
     if (AppSupport.note) it.note = note
-    if (AppSupport.thumbnail) it.thumbnail = thumbnail?.let { t -> LibThumbnailInfo(t.url, t.aspectRatio) }
+    if (AppSupport.thumbnail) it.thumbnail = thumbnail?.let { t -> t.url?.let { url -> LibSChapter.Thumbnail(url, t.aspectRatio) } }
 }
 
 private fun SChapter.ContentAccess.isLocked() = when (this) {

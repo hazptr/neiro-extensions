@@ -111,9 +111,14 @@ interface SChapter {
     var note: String?
 
     /**
-     * Thumbnail for the chapter.
+     * Thumbnail image of the chapter.
+     *
+     * `null` if the source has none for it.
+     *
+     * @see Thumbnail
+     * @since tachiyomix 1.7
      */
-    var thumbnail: ThumbnailInfo?
+    var thumbnail: Thumbnail?
 
     /**
      * Extra metadata associated with the chapter.
@@ -127,6 +132,18 @@ interface SChapter {
      * @since tachiyomix 1.6
      */
     var memo: JsonObject
+
+    /**
+     * Thumbnail image of a chapter.
+     *
+     * @property url Absolute URL of the image.
+     * @property aspectRatio Width divided by height of the image. The app clamps it between `0.5` and `2.0`.
+     * @since tachiyomix 1.7
+     */
+    class Thumbnail(
+        val url: String,
+        val aspectRatio: Double = 1.0,
+    )
 
     sealed interface ContentAccess {
         /** Readable without unlocking. */

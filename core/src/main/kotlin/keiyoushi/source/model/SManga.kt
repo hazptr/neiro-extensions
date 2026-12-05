@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonObject
 /**
  * A manga as sources build it. [KeiSource][keiyoushi.source.KeiSource] hands it to the app as the lib's `SManga`,
  * setting each member the app has and putting the rest in the description where it fits. See the lib's `SManga`
- * for what each member means.
+ * for what each member means; [rating], [trackers] and [links] take the site's own forms and are converted.
  */
 @Suppress("PropertyName")
 class SManga {
@@ -20,19 +20,22 @@ class SManga {
     var status: Int = UNKNOWN
     var language: String? = null
     var originalLanguage: String? = null
-    var sexualContent: SexualContent = SexualContent.Safe
-    var score: Int? = null
+    var contentRating: ContentRating? = null
     var description: String? = null
     var genres: List<String> = emptyList()
     var readingMode: ReadingMode? = null
+
+    /** The site's rating on its own scale: [Rating.value] out of [Rating.max]. */
     var rating: Rating? = null
+
+    /** Tracker ids keyed by the lib's `SManga.Tracker` name, in any case; other keys are dropped. */
     var trackers: Map<String, String> = emptyMap()
     var links: List<Link> = emptyList()
     var update_strategy: UpdateStrategy = UpdateStrategy.ALWAYS_UPDATE
     var memo: JsonObject = JsonObject(emptyMap())
     var initialized: Boolean = false
 
-    enum class SexualContent { Safe, Suggestive, Sensual, Erotic, Pornographic }
+    enum class ContentRating { Everyone, Teen, Mature, Adults }
 
     enum class ReadingMode { RightToLeft, LeftToRight, LongStrip }
 
@@ -48,8 +51,6 @@ class SManga {
         const val PUBLISHING_FINISHED = 4
         const val CANCELLED = 5
         const val ON_HIATUS = 6
-        const val DROPPED = 7
-        const val UPCOMING = 8
 
         fun create() = SManga()
     }

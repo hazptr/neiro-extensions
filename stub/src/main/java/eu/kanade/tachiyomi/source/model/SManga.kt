@@ -59,33 +59,34 @@ interface SManga {
     var language: String?
 
     /**
-     * Language the series was originally published in, as an IETF BCP 47 tag, for example `"ja"`, `"ko"` or
-     * `"zh"`. Independent of [language], the language the source serves it in. `null` if unknown.
+     * Language the manga was originally published in.
+     *
+     * Expected to be a valid IETF BCP 47 language tag, following the same format as [language].
+     * `null` if unknown.
+     *
+     * @see language
+     * @since tachiyomix 1.7
      */
     var originalLanguage: String?
 
     /**
-     * Sexual content rating of the manga.
+     * Age-based content rating of the manga.
      *
-     * Indicates how suitable the manga's content is for different audiences, from [SexualContent.Safe] for no
-     * sexual content to [SexualContent.Pornographic] for explicit content. Mostly relevant for sources with an
-     * `isNsfw` marker.
-     *
-     * Defaults to [SexualContent.Safe].
+     * `null` if unknown.
      *
      * @since tachiyomix 1.7
      */
-    var sexualContent: SexualContent
+    var contentRating: ContentRating?
 
     /**
-     * Source-provided rating score for the manga.
+     * Source-provided rating of the manga.
      *
-     * Must be a percentile value (e.g., between 0 and 100).
-     * `null` if no rating is available.
+     * `null` if the source has no rating for it.
      *
+     * @see Rating
      * @since tachiyomix 1.7
      */
-    var score: Int?
+    var rating: Rating?
 
     var description: String?
 
@@ -103,26 +104,26 @@ interface SManga {
     var readingMode: ReadingMode?
 
     /**
-     * The site's rating of the manga, on the site's own scale. `null` if the site gives none.
+     * Links to other sites about the manga, such as its official site or where to buy it.
      *
-     * [score] holds the same rating as a percentile; a source sets both.
+     * @see ExternalLink
+     * @since tachiyomix 1.7
      */
-    var rating: Rating?
+    var externalLinks: List<ExternalLink>
 
     /**
-     * The manga's ids on trackers, keyed by tracker, e.g. `{"anilist": "30002", "myanimelist": "2"}`.
+     * Ids of the manga on trackers, keyed by tracker.
      *
-     * Keys are lowercase tracker names. Known keys: `anilist`, `myanimelist`, `kitsu` (numeric id or slug),
-     * `mangaupdates` (base-36 id, or the old numeric one), `animeplanet` (slug), `mangabaka`, `shikimori`,
-     * `novelupdates` (slug). Values are not empty.
+     * Lets the app link the manga to its tracker entries directly, instead of asking the user to
+     * search for them. Each value must be a unique identifier of the manga on the tracker, as used
+     * primarily by its API, or otherwise on its site.
+     *
+     * Only include trackers the source knows the id for. Defaults to an empty map.
+     *
+     * @see Tracker
+     * @since tachiyomix 1.7
      */
-    var trackers: Map<String, String>
-
-    /**
-     * The site's links for the manga, in the site's order, e.g. the original publication, official
-     * translations, stores.
-     */
-    var links: List<Link>
+    var trackers: Map<Tracker, String>
 
     var update_strategy: UpdateStrategy
 
@@ -141,21 +142,67 @@ interface SManga {
 
     var initialized: Boolean
 
-    enum class SexualContent {
-        /** No sexual themes, nudity or innuendo. */
-        Safe,
+    /**
+     * Rating of a manga on the source.
+     *
+     * @property score Percentile score, between 0 and 100.
+     * @property votes Number of ratings behind [score], `null` if unknown.
+     * @since tachiyomix 1.7
+     */
+    class Rating(
+        val score: Int,
+        val votes: Int? = null,
+    )
 
-        /** Innuendo, fanservice or swimwear, with intimacy only implied. */
-        Suggestive,
+    /**
+     * Link to another site about a manga.
+     *
+     * @property label What the link is, shown to the user as given.
+     * @property url Absolute URL of the link.
+     * @property language Language of the linked site, as an IETF BCP 47 tag like [SManga.language].
+     * `null` if unknown or not tied to a language.
+     * @since tachiyomix 1.7
+     */
+    class ExternalLink(
+        val label: String,
+        val url: String,
+        val language: String? = null,
+    )
 
-        /** Partial nudity and obscured sex scenes. */
-        Sensual,
+    /**
+     * Trackers a source can give the manga's id for in [SManga.trackers].
+     *
+     * Only trackers with a public, stable id per manga are listed, since the same id must work for
+     * every user of the tracker.
+     *
+     * @since tachiyomix 1.7
+     */
+    enum class Tracker {
+        AniList,
+        Bangumi,
+        Comick,
+        Hikka,
+        Kitsu,
+        MangaBaka,
+        MangaUpdates,
+        MyAnimeList,
+        Shikimori,
+        AnimePlanet,
+        NovelUpdates,
+    }
 
-        /** Full nudity and graphic sex scenes, short of showing penetration. */
-        Erotic,
+    enum class ContentRating {
+        /** Suitable for all ages. */
+        Everyone,
 
-        /** Explicit sex acts made mainly for arousal. */
-        Pornographic,
+        /** Suitable for teens. May contain violence, suggestive themes or strong language. */
+        Teen,
+
+        /** Suitable for mature readers. May contain intense violence, gore, sexual content or strong language. */
+        Mature,
+
+        /** Suitable for adults only. */
+        Adults,
     }
 
     enum class ReadingMode {
@@ -169,33 +216,6 @@ interface SManga {
         LongStrip,
     }
 
-    /**
-     * A rating as the site gives it.
-     *
-     * @property value the rating, from 0 to [max].
-     * @property max top of the scale, e.g. 5, 10 or 100. Greater than 0.
-     * @property votes number of ratings behind [value], not negative, or `null` if the site doesn't say.
-     */
-    data class Rating(
-        val value: Double,
-        val max: Int,
-        val votes: Int? = null,
-    )
-
-    /**
-     * A link the site gives for the manga.
-     *
-     * @property label the link's text, not empty.
-     * @property url absolute http(s) URL.
-     * @property language language of the linked edition, e.g. of an official translation, as an IETF BCP 47 tag,
-     * or `null` if not known.
-     */
-    data class Link(
-        val label: String,
-        val url: String,
-        val language: String? = null,
-    )
-
     companion object {
         const val UNKNOWN = 0
         const val ONGOING = 1
@@ -204,8 +224,6 @@ interface SManga {
         const val PUBLISHING_FINISHED = 4
         const val CANCELLED = 5
         const val ON_HIATUS = 6
-        const val DROPPED = 7
-        const val UPCOMING = 8
 
         fun create(): SManga = throw Exception("Stub!")
     }
