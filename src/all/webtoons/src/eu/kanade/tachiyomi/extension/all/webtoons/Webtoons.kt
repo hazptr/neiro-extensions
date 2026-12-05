@@ -275,7 +275,7 @@ abstract class Webtoons :
         val detailElement = document.selectFirst(".detail_header .info")
         val infoElement = document.selectFirst("#_asideDetail")
 
-        val stats = fetchTitleStats(document.location())
+        val titleHome = fetchTitleHome(document.location())
 
         return SManga.create().apply {
             setUrlWithoutDomain(document.location())
@@ -297,7 +297,8 @@ abstract class Webtoons :
             originalLanguage = document.selectFirst("script:containsData(sourceLanguage)")?.data()
                 ?.let { SOURCE_LANGUAGE_REGEX.find(it)?.groupValues?.get(1) }?.let(SOURCE_LANGUAGES::get)
             readingMode = SManga.ReadingMode.LongStrip
-            this.stats = stats
+            stats = SManga.Stats(views = titleHome?.readCount, followers = titleHome?.favoriteCount)
+            contentRating = titleHome?.contentRating()
             banner = document.selectFirst(".detail_bg[style]")?.attr("style")
                 ?.let { BACKGROUND_URL_REGEX.find(it)?.groupValues?.get(1) }
             thumbnail_url = run {
@@ -323,18 +324,33 @@ abstract class Webtoons :
         }
     }
 
-    // The desktop page only has rounded, localized counts ("143,5JT", "697.9萬"); the mobile page has them exact.
-    private suspend fun fetchTitleStats(desktopUrl: String): SManga.Stats {
+    // The desktop page only has rounded, localized counts ("143,5JT", "697.9萬"); the mobile page has them exact,
+    // and the age rating.
+    private suspend fun fetchTitleHome(desktopUrl: String): TitleInfo? {
         val url = desktopUrl.toHttpUrl().newBuilder().host(mobileUrl.toHttpUrl().host).build()
-        val counts = try {
+        return try {
             client.get(url, mobileHeaders, Fetch.DOCUMENT).parseAs<TitleHome> {
                 TITLE_HOME_DTO_REGEX.find(it)!!.groupValues[1]
             }.let { it.title ?: it.challengeTitle }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            return SManga.Stats()
+            null
         }
-        return SManga.Stats(views = counts?.readCount, followers = counts?.favoriteCount)
+    }
+
+    // German and Spanish Originals carry only the mature flag. Canvas titles are rated per region group and the
+    // reader's group takes another request, so they get the rating most groups share, the stricter one on a tie.
+    private fun TitleInfo.contentRating(): SManga.ContentRating? {
+        val rating = contentRating
+            ?: regionalContentRatingMap.values.groupingBy { it }.eachCount().entries
+                .maxWithOrNull(compareBy({ it.value }, { CONTENT_RATINGS.indexOf(it.key) }))?.key
+            ?: "MATURE".takeIf { mature }
+        return when (rating) {
+            "ALL_AGES" -> SManga.ContentRating.Everyone
+            "TEEN", "YOUNG_ADULT" -> SManga.ContentRating.Teen
+            "MATURE" -> SManga.ContentRating.Mature
+            else -> null
+        }
     }
 
     // Like counts by episode number, up to 100 episodes per request as the site's own episode list asks for them
@@ -625,6 +641,9 @@ private val SOURCE_LANGUAGES = mapOf(
     "TRADITIONAL_CHINESE" to "zh-Hant",
     "GERMAN" to "de",
 )
+
+private val CONTENT_RATINGS = listOf("ALL_AGES", "TEEN", "YOUNG_ADULT", "MATURE")
+
 private val TITLE_HOME_DTO_REGEX = Regex("""^\s*dto:\s*(\{.*\}),?\s*$""", RegexOption.MULTILINE)
 private val BGM_LIST_REGEX = Regex("""episodeBgmList:\s*(\[.*])""")
 

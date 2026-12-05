@@ -28,17 +28,20 @@ class Episode(
 }
 
 // The mobile series page inlines window.__titleHomeState__ (Canvas: __challengeTitleHomeState__); its dto carries
-// the exact counts
+// the exact counts and the age rating
 @Serializable
 class TitleHome(
-    val title: TitleCounts? = null,
-    val challengeTitle: TitleCounts? = null,
+    val title: TitleInfo? = null,
+    val challengeTitle: TitleInfo? = null,
 )
 
 @Serializable
-class TitleCounts(
+class TitleInfo(
     val readCount: Long? = null,
     val favoriteCount: Long? = null,
+    val contentRating: String? = null,
+    val mature: Boolean = false,
+    val regionalContentRatingMap: Map<String, String> = emptyMap(),
 )
 
 @Serializable
