@@ -9,12 +9,12 @@ provided by a source. It holds three extensions:
   of replacing it. In an app without page music, sound episodes read normally, without music.
 - **Naver Webtoon Audio** (`eu.kanade.tachiyomi.extension.ko.naveraudio`): the Naver Webtoon source
   from keiyoushi's Naver Comic, plus the background music of the episodes that have one. Those
-  episodes end in a note (♫) in the chapter list. Challenge and Best Challenge are left out, as their
+  episodes are marked with a music note in the chapter list. Challenge and Best Challenge are left out, as their
   episodes have no music. It has its own package and source ID, so it installs next to keiyoushi's
   Naver Comic.
 - **Dongman Manhua Audio** (`eu.kanade.tachiyomi.extension.zh.dongmanaudio`): keiyoushi's Dongman
   Manhua (咚漫, dongmanmanhua.cn), plus the background music of the episodes that have one. Those
-  episodes end in a note (♫) in the chapter list. It has its own package and source ID, so it
+  episodes are marked with a music note in the chapter list. It has its own package and source ID, so it
   installs next to keiyoushi's Dongman Manhua.
 
 The store and everything in it: [hazptr.github.io/neiro-extensions](https://hazptr.github.io/neiro-extensions/)

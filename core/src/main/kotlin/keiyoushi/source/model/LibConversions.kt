@@ -62,6 +62,7 @@ internal object AppSupport {
     val chapterStats by lazy {
         "setStats($MODEL.SChapter\$Stats)" in chapter && hasConstructor("SChapter\$Stats", LONG, LONG)
     }
+    val backgroundMusic by lazy { "setBackgroundMusic(boolean)" in chapter }
 
     val backgroundMusicUrl by lazy { "setBackgroundMusicUrl(java.lang.String)" in page }
 }
@@ -146,7 +147,7 @@ internal fun LibSManga.toCore(): SManga = SManga().also {
 
 internal fun SChapter.toLib(target: LibSChapter = LibSChapter.create()): LibSChapter = target.also {
     it.url = url
-    it.name = if (!AppSupport.contentAccess && contentAccess.isLocked()) "🔒 $name" else name
+    it.name = fallbackName()
     it.chapter_number = number?.toFloatOrNull() ?: -1f
     it.scanlator = scanlators.joinToString().ifEmpty { null }
     it.date_upload = date_upload
@@ -160,6 +161,17 @@ internal fun SChapter.toLib(target: LibSChapter = LibSChapter.create()): LibSCha
     if (AppSupport.note) it.note = note
     if (AppSupport.thumbnail) it.thumbnail = thumbnail?.let { t -> t.url?.let { url -> LibSChapter.Thumbnail(url, t.aspectRatio) } }
     if (AppSupport.chapterStats) it.stats = LibSChapter.Stats(stats.views, stats.likes)
+    if (AppSupport.backgroundMusic) it.backgroundMusic = backgroundMusic
+}
+
+/** The name, marked with what the app can't show itself: a lock, background music. */
+internal fun SChapter.fallbackName(
+    appShowsAccess: Boolean = AppSupport.contentAccess,
+    appShowsMusic: Boolean = AppSupport.backgroundMusic,
+): String {
+    val lock = if (!appShowsAccess && contentAccess.isLocked()) "🔒 " else ""
+    val music = if (!appShowsMusic && backgroundMusic) " ♫" else ""
+    return "$lock$name$music"
 }
 
 private fun SChapter.ContentAccess.isLocked() = when (this) {
@@ -196,6 +208,7 @@ internal fun LibSChapter.toCore(): SChapter = SChapter().also {
     if (AppSupport.note) it.note = note
     if (AppSupport.thumbnail) it.thumbnail = thumbnail?.let { t -> SChapter.Thumbnail(t.url, t.aspectRatio) }
     if (AppSupport.chapterStats) it.stats = stats.let { s -> SChapter.Stats(s.views, s.likes) }
+    if (AppSupport.backgroundMusic) it.backgroundMusic = backgroundMusic
 }
 
 internal fun Page.toLib(): LibPage = LibPage(index, url, imageUrl).also {

@@ -128,6 +128,13 @@ interface SChapter {
     var thumbnail: Thumbnail?
 
     /**
+     * Whether the chapter has background music, set on its pages as [Page.backgroundMusicUrl].
+     *
+     * Defaults to `false`.
+     */
+    var backgroundMusic: Boolean
+
+    /**
      * Extra metadata associated with the chapter.
      *
      * The JSON object is not visible to users and intended for internal or source-specific

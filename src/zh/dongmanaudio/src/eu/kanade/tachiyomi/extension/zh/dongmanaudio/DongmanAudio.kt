@@ -150,8 +150,8 @@ abstract class DongmanAudio : KeiSource() {
     }
 
     private fun chapterFromElement(element: Element): SChapter = SChapter.create().apply {
-        val subtitle = element.selectFirst("span.subj span")!!.text()
-        name = if (element.selectFirst("em.ico_bgm") != null) "$subtitle ♫" else subtitle
+        name = element.selectFirst("span.subj span")!!.text()
+        backgroundMusic = element.selectFirst("em.ico_bgm") != null
         setUrlWithoutDomain(element.selectFirst("a")!!.absUrl("href"))
         date_upload = dateFormat.tryParseDate(element.selectFirst("span.date")?.text())
         number = element.selectFirst("span.tx")?.text()?.removePrefix("#")?.takeIf { it.toIntOrNull() != null }

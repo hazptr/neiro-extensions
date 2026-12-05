@@ -42,7 +42,8 @@ class MangaChapter(
 ) {
     fun toSChapter(mType: String, titleId: Int, parseDate: (String) -> Long) = SChapter.create().apply {
         url = "/$mType/detail?titleId=$titleId&no=$no"
-        name = if (bgm) "$subtitle ♫" else subtitle
+        name = subtitle
+        backgroundMusic = bgm
         number = no.toString()
         // 202x120, as the site's episode list shows them
         thumbnail = thumbnailUrl?.let { SChapter.Thumbnail(it, 202.0 / 120) }

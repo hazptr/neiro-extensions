@@ -478,10 +478,8 @@ abstract class Webtoons :
                 name = buildString {
                     append(Parser.unescapeEntities(episode.episodeTitle, false))
                     append(" (ch. ", numberFormatter.format(episode.chapterNumber), ")")
-                    if (episode.hasBgm) {
-                        append(" ♫")
-                    }
                 }
+                backgroundMusic = episode.hasBgm
                 date_upload = episode.exposureDateMillis
                 number = numberFormatter.format(episode.chapterNumber)
                 thumbnail = episode.thumbnail?.let { SChapter.Thumbnail("$THUMBNAIL_HOST$it?type=f160_151", 160.0 / 151) }

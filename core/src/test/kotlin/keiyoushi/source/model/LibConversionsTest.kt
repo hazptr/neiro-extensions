@@ -3,6 +3,7 @@ package keiyoushi.source.model
 import eu.kanade.tachiyomi.source.model.UpdateStrategy
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import eu.kanade.tachiyomi.source.model.SChapter as LibSChapter
@@ -13,6 +14,35 @@ class LibConversionsTest {
     fun `the stub's stats members are detected`() {
         assertTrue(AppSupport.mangaStats)
         assertTrue(AppSupport.chapterStats)
+        assertTrue(AppSupport.backgroundMusic)
+    }
+
+    @Test
+    fun `background music is a flag where the app has one`() {
+        val chapter = SChapter.create().apply {
+            url = "/c"
+            name = "Ep. 3"
+            backgroundMusic = true
+        }
+        val lib = chapter.toLib(AppChapter())
+        assertEquals("Ep. 3", lib.name)
+        assertTrue(lib.backgroundMusic)
+        assertTrue(lib.toCore().backgroundMusic)
+        assertFalse(SChapter.create().apply { name = "x" }.toLib(AppChapter()).backgroundMusic)
+    }
+
+    @Test
+    fun `background music marks the name where the app has no flag`() {
+        val chapter = SChapter.create().apply {
+            name = "Ep. 3"
+            backgroundMusic = true
+        }
+        assertEquals("Ep. 3 ♫", chapter.fallbackName(appShowsAccess = true, appShowsMusic = false))
+        assertEquals("Ep. 3", chapter.fallbackName(appShowsAccess = true, appShowsMusic = true))
+        chapter.contentAccess = SChapter.ContentAccess.Locked
+        assertEquals("🔒 Ep. 3 ♫", chapter.fallbackName(appShowsAccess = false, appShowsMusic = false))
+        chapter.backgroundMusic = false
+        assertEquals("Ep. 3", chapter.fallbackName(appShowsAccess = true, appShowsMusic = false))
     }
 
     @Test
@@ -82,6 +112,7 @@ class LibConversionsTest {
         override var note: String? = null
         override var stats = LibSChapter.Stats()
         override var thumbnail: LibSChapter.Thumbnail? = null
+        override var backgroundMusic = false
         override var memo = JsonObject(emptyMap())
     }
 }
