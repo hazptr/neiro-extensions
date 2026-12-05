@@ -1,7 +1,7 @@
 # neiro-extensions
 
 Extensions for [Neiro](https://github.com/hazptr/neiro), a Mihon fork that plays background music
-provided by a source. It holds three extensions:
+provided by a source. It holds four extensions:
 
 - **Webtoons.com Audio** (`eu.kanade.tachiyomi.extension.all.webtoonsaudio`): the Webtoons.com
   extension, plus the background music of sound episodes, each track on the pages it plays over.
@@ -16,6 +16,11 @@ provided by a source. It holds three extensions:
   Manhua (咚漫, dongmanmanhua.cn), plus the background music of the episodes that have one. Those
   episodes are marked with a music note in the chapter list. It has its own package and source ID, so it
   installs next to keiyoushi's Dongman Manhua.
+- **Shonen Semanal Audio** (`eu.kanade.tachiyomi.extension.es.shonensemanalaudio`): keiyoushi's El
+  Shonen Semanal (mangas.shonensemanal.cc), plus the soundtrack the site's reader plays, each track on
+  the pages it plays over. The site's chapter lists don't mark which chapters have music, so chapters
+  carry no music note. It has its own package and source ID, so it installs next to keiyoushi's Shonen
+  Semanal.
 
 The store and everything in it: [hazptr.github.io/neiro-extensions](https://hazptr.github.io/neiro-extensions/)
 
@@ -27,7 +32,7 @@ In Neiro: **Settings → Browse → Extension stores → Add extension store**, 
 https://raw.githubusercontent.com/hazptr/neiro-extensions/repo/index.min.json
 ```
 
-All three extensions then show up in the extension list.
+All four extensions then show up in the extension list.
 
 ## Building
 
@@ -40,6 +45,7 @@ without them.
 ./gradlew :src:all:webtoons:assembleRelease
 ./gradlew :src:ko:naveraudio:assembleRelease
 ./gradlew :src:zh:dongmanaudio:assembleRelease
+./gradlew :src:es:shonensemanalaudio:assembleRelease
 ```
 
 Release builds are signed with `signingkey.jks` in the repository root when it exists, using the
@@ -50,4 +56,4 @@ otherwise. CI builds every push to `main` and publishes the repo to the `repo` b
 
 Based on [keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source) at
 [`ff521c17bb3e503c01e658e8fac00b60a95829f3`](https://github.com/keiyoushi/extensions-source/tree/ff521c17bb3e503c01e658e8fac00b60a95829f3),
-trimmed to what the three extensions need. Licensed under the Apache License 2.0, see [LICENSE](LICENSE).
+trimmed to what the four extensions need. Licensed under the Apache License 2.0, see [LICENSE](LICENSE).
