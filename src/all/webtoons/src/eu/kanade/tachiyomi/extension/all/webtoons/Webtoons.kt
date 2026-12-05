@@ -24,6 +24,7 @@ import keiyoushi.utils.asJsoup
 import keiyoushi.utils.firstInstanceOrNull
 import keiyoushi.utils.getPreferencesLazy
 import keiyoushi.utils.parseAs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonElement
@@ -91,6 +92,7 @@ abstract class Webtoons :
         addInterceptor(TextInterceptor())
         addInterceptor(::audioIntercept)
         rateLimit(1) { it.host == mobileUrl.toHttpUrl().host }
+        rateLimit(2) { it.host == baseUrl.toHttpUrl().host && it.encodedPath.startsWith("/api/v1/like/") }
     }
 
     private val preferences by getPreferencesLazy()
@@ -273,6 +275,8 @@ abstract class Webtoons :
         val detailElement = document.selectFirst(".detail_header .info")
         val infoElement = document.selectFirst("#_asideDetail")
 
+        val stats = fetchTitleStats(document.location())
+
         return SManga.create().apply {
             setUrlWithoutDomain(document.location())
             title = document.selectFirst("h1.subj, h3.subj")!!.text()
@@ -293,6 +297,7 @@ abstract class Webtoons :
             originalLanguage = document.selectFirst("script:containsData(sourceLanguage)")?.data()
                 ?.let { SOURCE_LANGUAGE_REGEX.find(it)?.groupValues?.get(1) }?.let(SOURCE_LANGUAGES::get)
             readingMode = SManga.ReadingMode.LongStrip
+            this.stats = stats
             banner = document.selectFirst(".detail_bg[style]")?.attr("style")
                 ?.let { BACKGROUND_URL_REGEX.find(it)?.groupValues?.get(1) }
             thumbnail_url = run {
@@ -316,6 +321,41 @@ abstract class Webtoons :
                 }
             }
         }
+    }
+
+    // The desktop page only has rounded, localized counts ("143,5JT", "697.9萬"); the mobile page has them exact.
+    private suspend fun fetchTitleStats(desktopUrl: String): SManga.Stats {
+        val url = desktopUrl.toHttpUrl().newBuilder().host(mobileUrl.toHttpUrl().host).build()
+        val counts = try {
+            client.get(url, mobileHeaders, Fetch.DOCUMENT).parseAs<TitleHome> {
+                TITLE_HOME_DTO_REGEX.find(it)!!.groupValues[1]
+            }.let { it.title ?: it.challengeTitle }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            return SManga.Stats()
+        }
+        return SManga.Stats(views = counts?.readCount, followers = counts?.favoriteCount)
+    }
+
+    // Like counts by episode number, up to 100 episodes per request as the site's own episode list asks for them
+    private suspend fun fetchLikes(type: String, titleId: String, episodes: List<Episode>): Map<Int, Long> {
+        val prefix = if (type == "canvas") "c" else "w"
+        return episodes.mapNotNull { it.episodeNo }.chunked(100).flatMap { batch ->
+            val url = "$baseUrl/api/v1/like/search/counts".toHttpUrl().newBuilder()
+                .addQueryParameter("serviceId", "LINEWEBTOON")
+                .addQueryParameter("contentIds", batch.joinToString(",") { "${prefix}_${titleId}_$it" })
+                .build()
+            try {
+                client.get(url, Fetch.XHR).parseAs<ResultDto<LikeCounts>>().result.contents
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                emptyList()
+            }
+        }.mapNotNull { content ->
+            val episodeNo = content.contentsId.substringAfterLast('_').toIntOrNull() ?: return@mapNotNull null
+            val likes = content.reactions.firstOrNull { it.reactionType == "like" }?.count ?: return@mapNotNull null
+            episodeNo to likes
+        }.toMap()
     }
 
     private suspend fun fetchChapterList(manga: SManga): List<SChapter> {
@@ -414,6 +454,7 @@ abstract class Webtoons :
             }
         }
 
+        val likes = fetchLikes(type, titleId, chapters)
         val numberFormatter = DecimalFormat("#.##", DecimalFormatSymbols.getInstance(Locale.ROOT))
         return chapters.map { episode ->
             SChapter.create().apply {
@@ -428,6 +469,7 @@ abstract class Webtoons :
                 date_upload = episode.exposureDateMillis
                 number = numberFormatter.format(episode.chapterNumber)
                 thumbnail = episode.thumbnail?.let { SChapter.Thumbnail("$THUMBNAIL_HOST$it?type=f160_151", 160.0 / 151) }
+                stats = SChapter.Stats(likes = episode.episodeNo?.let(likes::get))
             }
         }.asReversed()
     }
@@ -583,6 +625,7 @@ private val SOURCE_LANGUAGES = mapOf(
     "TRADITIONAL_CHINESE" to "zh-Hant",
     "GERMAN" to "de",
 )
+private val TITLE_HOME_DTO_REGEX = Regex("""^\s*dto:\s*(\{.*\}),?\s*$""", RegexOption.MULTILINE)
 private val BGM_LIST_REGEX = Regex("""episodeBgmList:\s*(\[.*])""")
 
 private const val SHOW_AUTHORS_NOTES_KEY = "showAuthorsNotes"

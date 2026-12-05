@@ -22,6 +22,7 @@ internal object AppSupport {
     private val page by lazy { setters(LibPage::class.java) }
 
     private const val MODEL = "eu.kanade.tachiyomi.source.model"
+    private val LONG = Long::class.javaObjectType
 
     // An app can declare a class under the same name with other constructors
     private fun hasConstructor(cls: String, vararg params: Class<*>) = runCatching { Class.forName("$MODEL.$cls").getConstructor(*params) }.isSuccess
@@ -44,6 +45,9 @@ internal object AppSupport {
         "setExternalLinks(java.util.List)" in manga &&
             hasConstructor("SManga\$ExternalLink", String::class.java, String::class.java, String::class.java)
     }
+    val mangaStats by lazy {
+        "setStats($MODEL.SManga\$Stats)" in manga && hasConstructor("SManga\$Stats", LONG, LONG, LONG)
+    }
 
     val number by lazy { "setNumber(java.lang.String)" in chapter }
     val volume by lazy { "setVolume(java.lang.String)" in chapter }
@@ -55,11 +59,14 @@ internal object AppSupport {
         "setThumbnail($MODEL.SChapter\$Thumbnail)" in chapter &&
             hasConstructor("SChapter\$Thumbnail", String::class.java, Double::class.java)
     }
+    val chapterStats by lazy {
+        "setStats($MODEL.SChapter\$Stats)" in chapter && hasConstructor("SChapter\$Stats", LONG, LONG)
+    }
 
     val backgroundMusicUrl by lazy { "setBackgroundMusicUrl(java.lang.String)" in page }
 }
 
-internal fun SManga.toLib(): LibSManga = LibSManga.create().also {
+internal fun SManga.toLib(target: LibSManga = LibSManga.create()): LibSManga = target.also {
     it.url = url
     it.title = title
     it.thumbnail_url = thumbnail_url
@@ -82,6 +89,7 @@ internal fun SManga.toLib(): LibSManga = LibSManga.create().also {
     if (AppSupport.rating) it.rating = rating?.percent()?.let { score -> LibSManga.Rating(score, rating?.votes) }
     if (AppSupport.trackers) it.trackers = trackers.toLibTrackers()
     if (AppSupport.externalLinks) it.externalLinks = links.map { l -> LibSManga.ExternalLink(l.label, l.url, l.language) }
+    if (AppSupport.mangaStats) it.stats = LibSManga.Stats(stats.views, stats.likes, stats.followers)
 }
 
 /** The rating as the lib's percentile score, rounded; null when it isn't one from 0 to 100. */
@@ -133,9 +141,10 @@ internal fun LibSManga.toCore(): SManga = SManga().also {
     if (AppSupport.rating) it.rating = rating?.let { r -> SManga.Rating(r.score / 10.0, 10, r.votes) }
     if (AppSupport.trackers) it.trackers = trackers.entries.associate { (tracker, id) -> tracker.name.lowercase() to id }
     if (AppSupport.externalLinks) it.links = externalLinks.map { l -> SManga.Link(l.label, l.url, l.language) }
+    if (AppSupport.mangaStats) it.stats = stats.let { s -> SManga.Stats(s.views, s.likes, s.followers) }
 }
 
-internal fun SChapter.toLib(): LibSChapter = LibSChapter.create().also {
+internal fun SChapter.toLib(target: LibSChapter = LibSChapter.create()): LibSChapter = target.also {
     it.url = url
     it.name = if (!AppSupport.contentAccess && contentAccess.isLocked()) "🔒 $name" else name
     it.chapter_number = number?.toFloatOrNull() ?: -1f
@@ -150,6 +159,7 @@ internal fun SChapter.toLib(): LibSChapter = LibSChapter.create().also {
     if (AppSupport.contentAccess) it.contentAccess = contentAccess.toLib()
     if (AppSupport.note) it.note = note
     if (AppSupport.thumbnail) it.thumbnail = thumbnail?.let { t -> t.url?.let { url -> LibSChapter.Thumbnail(url, t.aspectRatio) } }
+    if (AppSupport.chapterStats) it.stats = LibSChapter.Stats(stats.views, stats.likes)
 }
 
 private fun SChapter.ContentAccess.isLocked() = when (this) {
@@ -185,6 +195,7 @@ internal fun LibSChapter.toCore(): SChapter = SChapter().also {
     }
     if (AppSupport.note) it.note = note
     if (AppSupport.thumbnail) it.thumbnail = thumbnail?.let { t -> SChapter.Thumbnail(t.url, t.aspectRatio) }
+    if (AppSupport.chapterStats) it.stats = stats.let { s -> SChapter.Stats(s.views, s.likes) }
 }
 
 internal fun Page.toLib(): LibPage = LibPage(index, url, imageUrl).also {

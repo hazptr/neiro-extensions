@@ -19,6 +19,7 @@ class SChapter {
     var contentAccess: ContentAccess = ContentAccess.Open
     var note: String? = null
     var thumbnail: Thumbnail? = null
+    var stats: Stats = Stats()
     var memo: JsonObject = JsonObject(emptyMap())
 
     sealed interface ContentAccess {
@@ -29,6 +30,8 @@ class SChapter {
     }
 
     class Thumbnail(val url: String?, val aspectRatio: Double = 1.0)
+
+    data class Stats(val views: Long? = null, val likes: Long? = null)
 
     companion object {
         fun create() = SChapter()

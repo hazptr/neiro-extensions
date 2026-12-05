@@ -16,6 +16,7 @@ class EpisodeList(
 
 @Serializable
 class Episode(
+    val episodeNo: Int? = null,
     val episodeTitle: String,
     val viewerLink: String,
     val exposureDateMillis: Long,
@@ -25,6 +26,37 @@ class Episode(
     var chapterNumber = -1f
     var seasonNumber = 1
 }
+
+// The mobile series page inlines window.__titleHomeState__ (Canvas: __challengeTitleHomeState__); its dto carries
+// the exact counts
+@Serializable
+class TitleHome(
+    val title: TitleCounts? = null,
+    val challengeTitle: TitleCounts? = null,
+)
+
+@Serializable
+class TitleCounts(
+    val readCount: Long? = null,
+    val favoriteCount: Long? = null,
+)
+
+@Serializable
+class LikeCounts(
+    val contents: List<LikeContent>,
+)
+
+@Serializable
+class LikeContent(
+    val contentsId: String,
+    val reactions: List<Reaction> = emptyList(),
+)
+
+@Serializable
+class Reaction(
+    val reactionType: String,
+    val count: Long,
+)
 
 @Serializable
 class MotionToonResponse(
