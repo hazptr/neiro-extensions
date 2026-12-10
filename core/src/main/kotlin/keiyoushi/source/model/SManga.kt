@@ -31,6 +31,7 @@ class SManga {
     /** Tracker ids keyed by the lib's `SManga.Tracker` name, in any case; other keys are dropped. */
     var trackers: Map<String, String> = emptyMap()
     var links: List<Link> = emptyList()
+    var extraInfo: List<ExtraInfo> = emptyList()
     var stats: Stats = Stats()
     var update_strategy: UpdateStrategy = UpdateStrategy.ALWAYS_UPDATE
     var memo: JsonObject = JsonObject(emptyMap())
@@ -44,6 +45,8 @@ class SManga {
 
     class Link(val label: String, val url: String, val language: String? = null)
 
+    class ExtraInfo(val label: String, val value: String)
+
     data class Stats(val views: Long? = null, val likes: Long? = null, val followers: Long? = null)
 
     companion object {
@@ -54,6 +57,8 @@ class SManga {
         const val PUBLISHING_FINISHED = 4
         const val CANCELLED = 5
         const val ON_HIATUS = 6
+        const val DROPPED = 7
+        const val UPCOMING = 8
 
         fun create() = SManga()
     }

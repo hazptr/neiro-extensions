@@ -20,7 +20,7 @@ class SChapter {
     var note: String? = null
     var thumbnail: Thumbnail? = null
     var stats: Stats = Stats()
-    var backgroundMusic: Boolean = false
+    var hasMusic: Boolean = false
     var memo: JsonObject = JsonObject(emptyMap())
 
     sealed interface ContentAccess {

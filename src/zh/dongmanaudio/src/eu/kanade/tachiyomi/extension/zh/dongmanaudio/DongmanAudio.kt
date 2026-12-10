@@ -151,7 +151,7 @@ abstract class DongmanAudio : KeiSource() {
 
     private fun chapterFromElement(element: Element): SChapter = SChapter.create().apply {
         name = element.selectFirst("span.subj span")!!.text()
-        backgroundMusic = element.selectFirst("em.ico_bgm") != null
+        hasMusic = element.selectFirst("em.ico_bgm") != null
         setUrlWithoutDomain(element.selectFirst("a")!!.absUrl("href"))
         date_upload = dateFormat.tryParseDate(element.selectFirst("span.date")?.text())
         number = element.selectFirst("span.tx")?.text()?.removePrefix("#")?.takeIf { it.toIntOrNull() != null }
@@ -178,7 +178,7 @@ abstract class DongmanAudio : KeiSource() {
         // hook never matches) and doesn't loop.
         val script = document.select("div#naverAudioPlayer script").joinToString("\n") { it.data() }
         val music = bgmRegex.find(script)?.groupValues?.get(1)?.let { baseUrl.toHttpUrl().resolve(it)?.toString() }
-        if (music != null) pages.forEach { it.backgroundMusicUrl = music }
+        if (music != null) pages.forEach { it.musicKey = music }
 
         return pages
     }

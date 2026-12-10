@@ -157,7 +157,7 @@ abstract class NaverAudio : KeiSource() {
         // One track per episode, from the top, not looping. Older episodes point at `/bgsound/<uuid>.mp3` without the
         // `bgm_` prefix: real tracks too (HEAD reports length 0, GET returns the audio).
         val music = document.selectFirst("audio#bgmPlayer source[src]")?.attr("abs:src")
-        if (music != null) pages.forEach { it.backgroundMusicUrl = music }
+        if (music != null) pages.forEach { it.musicKey = music }
 
         return pages
     }

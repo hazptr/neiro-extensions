@@ -19,6 +19,7 @@ import keiyoushi.source.model.MangasPage
 import keiyoushi.source.model.Page
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.source.model.libMangaUpdate
 import keiyoushi.source.model.toCore
 import keiyoushi.source.model.toLib
 import keiyoushi.utils.applicationContext
@@ -441,15 +442,17 @@ abstract class KeiSource : HttpSource() {
         check(updatesInFlight.putIfAbsent(key, true) == null) { "getMangaUpdate must not be called concurrently for same manga" }
 
         try {
-            val update = fetchMangaUpdate(manga.toCore(), chapters.map { it.toCore() }, fetchDetails, fetchChapters)
+            val coreManga = manga.toCore()
+            val update = fetchMangaUpdate(coreManga, chapters.map { it.toCore() }, fetchDetails, fetchChapters)
 
             return coroutineScope {
                 val details = async { update.manga() }
                 val chapterList = async { update.chapters() }
 
-                LibSMangaUpdate(
+                libMangaUpdate(
                     manga = details.await().apply { initialized = true }.toLib(),
                     chapters = chapterList.await().map { it.toLib() },
+                    related = if (supportsRelatedMangas) suspend { fetchRelatedMangaList(coreManga).map { it.toLib() } } else null,
                 )
             }
         } finally {
@@ -553,6 +556,20 @@ abstract class KeiSource : HttpSource() {
         val image = request.kind == null && request.method == "GET"
         return if (image) request.newBuilder().fetch(imageFetch).build() else request
     }
+
+    /**
+     * Builds the request for the music of [Page.musicKey], right before the app plays or downloads it. Defaults to a
+     * GET of the key as a url with [headers]; override when the key isn't a url or the url expires.
+     *
+     * @param page the page whose music has to be fetched.
+     * @return the request for its music.
+     */
+    protected open suspend fun getMusicRequest(page: Page): Request = Request.Builder()
+        .url(page.musicKey!!)
+        .headers(headers)
+        .build()
+
+    final override suspend fun musicRequest(page: LibPage): Request = getMusicRequest(page.toCore())
 
     /** Sets [SChapter.url] to [url] without its scheme and domain, so it survives a domain change. */
     fun SChapter.setUrlWithoutDomain(url: String) {

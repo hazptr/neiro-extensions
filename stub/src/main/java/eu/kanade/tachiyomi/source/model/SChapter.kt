@@ -12,6 +12,16 @@ interface SChapter {
     var name: String
 
     /**
+     * Thumbnail image of the chapter.
+     *
+     * `null` if the source has none for it.
+     *
+     * @see Thumbnail
+     * @since tachiyomix 1.7
+     */
+    var thumbnail: Thumbnail?
+
+    /**
      * Volume number in string format.
      *
      * Typically validated using the pattern:
@@ -118,21 +128,14 @@ interface SChapter {
     var stats: Stats
 
     /**
-     * Thumbnail image of the chapter.
-     *
-     * `null` if the source has none for it.
-     *
-     * @see Thumbnail
-     * @since tachiyomix 1.7
-     */
-    var thumbnail: Thumbnail?
-
-    /**
-     * Whether the chapter has background music, set on its pages as [Page.backgroundMusicUrl].
+     * Whether the chapter has background music.
      *
      * Defaults to `false`.
+     *
+     * @see Page.musicKey
+     * @since tachiyomix 1.7
      */
-    var backgroundMusic: Boolean
+    var hasMusic: Boolean
 
     /**
      * Extra metadata associated with the chapter.

@@ -11,7 +11,6 @@ import keiyoushi.lib.textinterceptor.TextInterceptor
 import keiyoushi.lib.textinterceptor.TextInterceptorHelper
 import keiyoushi.network.Fetch
 import keiyoushi.network.addCookie
-import keiyoushi.network.fetch
 import keiyoushi.network.get
 import keiyoushi.network.rateLimit
 import keiyoushi.source.KeiSource
@@ -36,10 +35,8 @@ import kotlinx.serialization.json.putJsonObject
 import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.Response
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import org.jsoup.parser.Parser
@@ -90,7 +87,6 @@ abstract class Webtoons :
             }
         }
         addInterceptor(TextInterceptor())
-        addInterceptor(::audioIntercept)
         rateLimit(1) { it.host == mobileUrl.toHttpUrl().host }
         rateLimit(2) { it.host == baseUrl.toHttpUrl().host && it.encodedPath.startsWith("/api/v1/like/") }
     }
@@ -479,7 +475,7 @@ abstract class Webtoons :
                     append(Parser.unescapeEntities(episode.episodeTitle, false))
                     append(" (ch. ", numberFormatter.format(episode.chapterNumber), ")")
                 }
-                backgroundMusic = episode.hasBgm
+                hasMusic = episode.hasBgm
                 date_upload = episode.exposureDateMillis
                 number = numberFormatter.format(episode.chapterNumber)
                 thumbnail = episode.thumbnail?.let { SChapter.Thumbnail("$THUMBNAIL_HOST$it?type=f160_151", 160.0 / 151) }
@@ -539,41 +535,30 @@ abstract class Webtoons :
             document.selectFirst("script:containsData(__audioProperties__)")?.data()
                 ?.let { BGM_LIST_REGEX.find(it)?.groupValues?.get(1)?.parseAs<List<EpisodeBgm>>() }
                 ?.trackPerPage(imageUrls, pages.size)
-                ?.forEachIndexed { i, audioId ->
-                    if (audioId != null) pages[i].backgroundMusicUrl = audioTokenUrl(audioId)
-                }
+                ?.forEachIndexed { i, audioId -> pages[i].musicKey = audioId }
         }
 
         return pages
     }
 
-    // The gateway only hands out media URLs that expire within the hour, and page lists get cached, so pages carry
-    // the track's token URL and audioIntercept swaps it for the media.
-    private fun audioTokenUrl(audioId: String) = "https://$AUDIO_HOST$AUDIO_TOKEN_PATH$audioId/audio/token".toHttpUrl().newBuilder()
-        .addQueryParameter("quality", "MIDDLE")
-        .addQueryParameter("acceptCodecs", "AAC,MP3")
-        .build()
-        .toString()
-
-    // Track token url -> the track's signed media url, kept until shortly before it expires
-    private val audioUrls = ConcurrentHashMap<HttpUrl, AudioInfo>()
-
-    private fun audioIntercept(chain: Interceptor.Chain): Response {
-        val request = chain.request()
-        val url = request.url
-        if (url.host != AUDIO_HOST || !url.encodedPath.startsWith(AUDIO_TOKEN_PATH)) return chain.proceed(request)
-
-        val audio = audioUrls[url]?.takeIf { Instant.fromEpochSeconds(it.expireTime) - Clock.System.now() > AUDIO_URL_MARGIN }
+    // Pages carry the track's audio id: the gateway's media urls expire within the hour.
+    override suspend fun getMusicRequest(page: Page): Request {
+        val audioId = page.musicKey!!
+        val audio = audioUrls[audioId]?.takeIf { Instant.fromEpochSeconds(it.expireTime) - Clock.System.now() > AUDIO_URL_MARGIN }
             ?: run {
-                val tokenRequest = Request.Builder().url(url).headers(headers).fetch(Fetch.XHR).build()
-                val response = chain.proceed(tokenRequest)
-                if (!response.isSuccessful) return response
-                val playToken = response.parseAs<ResultDto<AudioToken>>().result.playToken
+                val tokenUrl = "https://$AUDIO_HOST$AUDIO_TOKEN_PATH$audioId/audio/token".toHttpUrl().newBuilder()
+                    .addQueryParameter("quality", "MIDDLE")
+                    .addQueryParameter("acceptCodecs", "AAC,MP3")
+                    .build()
+                val playToken = client.get(tokenUrl, Fetch.XHR).parseAs<ResultDto<AudioToken>>().result.playToken
                 String(Base64.decode(playToken, Base64.URL_SAFE)).parseAs<PlayToken>().audioInfo
-                    .also { audioUrls[url] = it }
+                    .also { audioUrls[audioId] = it }
             }
-        return chain.proceed(request.newBuilder().url(audio.url).build())
+        return Request.Builder().url(audio.url).headers(headers).build()
     }
+
+    // Audio id -> the track's signed media url, kept until shortly before it expires
+    private val audioUrls = ConcurrentHashMap<String, AudioInfo>()
 
     private suspend fun fetchMotionToonPages(document: Document): List<Page> {
         val docString = document.toString()

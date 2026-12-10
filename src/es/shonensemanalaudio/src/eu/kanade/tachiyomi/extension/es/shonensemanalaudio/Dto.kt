@@ -57,10 +57,8 @@ fun MangaDto.toSManga(): SManga = SManga.create().apply {
     thumbnail_url = cardImage
     author = this@toSManga.author.takeIf(String::isNotEmpty)
     genres = (listOf(genreName) + tags).filter(String::isNotEmpty)
-    description = MarkdownDescription.Builder()
-        .info(year)
-        .description(this@toSManga.description)
-        .build()
+    description = MarkdownDescription.Builder().description(this@toSManga.description).build()
+    extraInfo = listOfNotNull(year.trim().takeIf(String::isNotEmpty)?.let { SManga.ExtraInfo("Año", it) })
     language = "es"
     initialized = true
 }

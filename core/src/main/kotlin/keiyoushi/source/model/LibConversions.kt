@@ -7,19 +7,15 @@ import eu.kanade.tachiyomi.source.model.MangasPage as LibMangasPage
 import eu.kanade.tachiyomi.source.model.Page as LibPage
 import eu.kanade.tachiyomi.source.model.SChapter as LibSChapter
 import eu.kanade.tachiyomi.source.model.SManga as LibSManga
+import eu.kanade.tachiyomi.source.model.SMangaUpdate as LibSMangaUpdate
 
 /**
  * Which of the lib's newer members the app has. An app has one when it declares it with the lib's name and JVM
  * signature; a member it lacks must never be touched, it throws a LinkageError.
  */
 internal object AppSupport {
-    private fun setters(cls: Class<*>): Set<String> = cls.methods
-        .filter { it.parameterTypes.size == 1 }
-        .mapTo(HashSet()) { "${it.name}(${it.parameterTypes[0].name})" }
-
     private val manga by lazy { setters(LibSManga::class.java) }
     private val chapter by lazy { setters(LibSChapter::class.java) }
-    private val page by lazy { setters(LibPage::class.java) }
 
     private const val MODEL = "eu.kanade.tachiyomi.source.model"
     private val LONG = Long::class.javaObjectType
@@ -48,6 +44,9 @@ internal object AppSupport {
     val mangaStats by lazy {
         "setStats($MODEL.SManga\$Stats)" in manga && hasConstructor("SManga\$Stats", LONG, LONG, LONG)
     }
+    val extraInfo by lazy {
+        "setExtraInfo(java.util.List)" in manga && hasConstructor("SManga\$ExtraInfo", String::class.java, String::class.java)
+    }
 
     val number by lazy { "setNumber(java.lang.String)" in chapter }
     val volume by lazy { "setVolume(java.lang.String)" in chapter }
@@ -62,9 +61,24 @@ internal object AppSupport {
     val chapterStats by lazy {
         "setStats($MODEL.SChapter\$Stats)" in chapter && hasConstructor("SChapter\$Stats", LONG, LONG)
     }
-    val backgroundMusic by lazy { "setBackgroundMusic(boolean)" in chapter }
 
-    val backgroundMusicUrl by lazy { "setBackgroundMusicUrl(java.lang.String)" in page }
+    val music by lazy { MusicSupport(LibSChapter::class.java, LibPage::class.java) }
+
+    // The related list goes in the primary constructor's third lambda; apps before it have (SManga, List) only
+    val relatedUpdate by lazy { hasConstructor("SMangaUpdate", Function1::class.java, Function1::class.java, Function1::class.java) }
+    val listUpdate: java.lang.reflect.Constructor<LibSMangaUpdate> by lazy {
+        LibSMangaUpdate::class.java.getConstructor(LibSManga::class.java, List::class.java)
+    }
+}
+
+private fun setters(cls: Class<*>): Set<String> = cls.methods
+    .filter { it.parameterTypes.size == 1 }
+    .mapTo(HashSet()) { "${it.name}(${it.parameterTypes[0].name})" }
+
+/** Whether an app with these `SChapter` and `Page` classes has the lib's music members. */
+internal class MusicSupport(chapter: Class<*>, page: Class<*>) {
+    val hasMusic = "setHasMusic(boolean)" in setters(chapter)
+    val musicKey = "setMusicKey(java.lang.String)" in setters(page)
 }
 
 internal fun SManga.toLib(target: LibSManga = LibSManga.create()): LibSManga = target.also {
@@ -91,6 +105,7 @@ internal fun SManga.toLib(target: LibSManga = LibSManga.create()): LibSManga = t
     if (AppSupport.trackers) it.trackers = trackers.toLibTrackers()
     if (AppSupport.externalLinks) it.externalLinks = links.map { l -> LibSManga.ExternalLink(l.label, l.url, l.language) }
     if (AppSupport.mangaStats) it.stats = LibSManga.Stats(stats.views, stats.likes, stats.followers)
+    if (AppSupport.extraInfo) it.extraInfo = extraInfo.map { e -> LibSManga.ExtraInfo(e.label, e.value) }
 }
 
 /** The rating as the lib's percentile score, rounded; null when it isn't one from 0 to 100. */
@@ -104,16 +119,21 @@ private fun Map<String, String>.toLibTrackers(): Map<LibSManga.Tracker, String> 
     LibSManga.Tracker.entries.firstOrNull { it.name.equals(key, ignoreCase = true) }?.let { it to id }
 }.toMap()
 
-/** The description, with what the app can't show itself put in where it has a place: rating, alt titles, links. */
-private fun SManga.fallbackDescription(): String? {
+/**
+ * The description, with what the app can't show itself put in where it has a place: rating, extra info, alt titles,
+ * links.
+ */
+internal fun SManga.fallbackDescription(appShowsExtraInfo: Boolean = AppSupport.extraInfo): String? {
     val shownRating = rating.takeUnless { AppSupport.rating }
+    val shownExtraInfo = extraInfo.takeUnless { appShowsExtraInfo }.orEmpty()
     val shownAltTitles = altTitles.takeUnless { AppSupport.altTitles }.orEmpty()
     val shownLinks = links.takeUnless { AppSupport.externalLinks }.orEmpty()
-    if (shownRating == null && shownAltTitles.isEmpty() && shownLinks.isEmpty()) return description
+    if (shownRating == null && shownExtraInfo.isEmpty() && shownAltTitles.isEmpty() && shownLinks.isEmpty()) return description
 
     return MarkdownDescription.Builder()
         .rating(shownRating?.value, shownRating?.max ?: 10, shownRating?.votes)
         .markdown(description)
+        .apply { shownExtraInfo.forEach { field(it.label, it.value) } }
         .altTitles(shownAltTitles)
         .links(shownLinks.map { it.label to it.url })
         .build()
@@ -143,11 +163,15 @@ internal fun LibSManga.toCore(): SManga = SManga().also {
     if (AppSupport.trackers) it.trackers = trackers.entries.associate { (tracker, id) -> tracker.name.lowercase() to id }
     if (AppSupport.externalLinks) it.links = externalLinks.map { l -> SManga.Link(l.label, l.url, l.language) }
     if (AppSupport.mangaStats) it.stats = stats.let { s -> SManga.Stats(s.views, s.likes, s.followers) }
+    if (AppSupport.extraInfo) it.extraInfo = extraInfo.map { e -> SManga.ExtraInfo(e.label, e.value) }
 }
 
-internal fun SChapter.toLib(target: LibSChapter = LibSChapter.create()): LibSChapter = target.also {
+internal fun SChapter.toLib(
+    target: LibSChapter = LibSChapter.create(),
+    music: MusicSupport = AppSupport.music,
+): LibSChapter = target.also {
     it.url = url
-    it.name = fallbackName()
+    it.name = fallbackName(appShowsMusic = music.hasMusic)
     it.chapter_number = number?.toFloatOrNull() ?: -1f
     it.scanlator = scanlators.joinToString().ifEmpty { null }
     it.date_upload = date_upload
@@ -161,16 +185,16 @@ internal fun SChapter.toLib(target: LibSChapter = LibSChapter.create()): LibSCha
     if (AppSupport.note) it.note = note
     if (AppSupport.thumbnail) it.thumbnail = thumbnail?.let { t -> t.url?.let { url -> LibSChapter.Thumbnail(url, t.aspectRatio) } }
     if (AppSupport.chapterStats) it.stats = LibSChapter.Stats(stats.views, stats.likes)
-    if (AppSupport.backgroundMusic) it.backgroundMusic = backgroundMusic
+    if (music.hasMusic) it.hasMusic = hasMusic
 }
 
 /** The name, marked with what the app can't show itself: a lock, background music. */
 internal fun SChapter.fallbackName(
     appShowsAccess: Boolean = AppSupport.contentAccess,
-    appShowsMusic: Boolean = AppSupport.backgroundMusic,
+    appShowsMusic: Boolean = AppSupport.music.hasMusic,
 ): String {
     val lock = if (!appShowsAccess && contentAccess.isLocked()) "🔒 " else ""
-    val music = if (!appShowsMusic && backgroundMusic) " ♫" else ""
+    val music = if (!appShowsMusic && hasMusic) " ♫" else ""
     return "$lock$name$music"
 }
 
@@ -208,14 +232,28 @@ internal fun LibSChapter.toCore(): SChapter = SChapter().also {
     if (AppSupport.note) it.note = note
     if (AppSupport.thumbnail) it.thumbnail = thumbnail?.let { t -> SChapter.Thumbnail(t.url, t.aspectRatio) }
     if (AppSupport.chapterStats) it.stats = stats.let { s -> SChapter.Stats(s.views, s.likes) }
-    if (AppSupport.backgroundMusic) it.backgroundMusic = backgroundMusic
+    if (AppSupport.music.hasMusic) it.hasMusic = hasMusic
 }
 
-internal fun Page.toLib(): LibPage = LibPage(index, url, imageUrl).also {
-    if (AppSupport.backgroundMusicUrl) it.backgroundMusicUrl = backgroundMusicUrl
+// (index, url, imageUrl, uri) is the constructor every app has
+@Suppress("DEPRECATION")
+internal fun Page.toLib(): LibPage = LibPage(index, url, imageUrl, null).also {
+    if (AppSupport.music.musicKey) it.musicKey = musicKey
 }
 
-internal fun LibPage.toCore() = Page(index, url, imageUrl, if (AppSupport.backgroundMusicUrl) backgroundMusicUrl else null)
+@Suppress("DEPRECATION")
+internal fun LibPage.toCore() = Page(index, url, imageUrl, if (AppSupport.music.musicKey) musicKey else null)
+
+/** The lib's update, carrying [related] only to an app that takes it; the app runs it when it wants the list. */
+internal fun libMangaUpdate(
+    manga: LibSManga,
+    chapters: List<LibSChapter>,
+    related: (suspend () -> List<LibSManga>)?,
+): LibSMangaUpdate = if (related != null && AppSupport.relatedUpdate) {
+    LibSMangaUpdate({ manga }, { chapters }, related)
+} else {
+    AppSupport.listUpdate.newInstance(manga, chapters)
+}
 
 internal fun MangasPage.toLib() = LibMangasPage(mangas.map { it.toLib() }, hasNextPage)
 

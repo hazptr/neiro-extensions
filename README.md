@@ -37,7 +37,7 @@ All four extensions then show up in the extension list.
 ## Building
 
 The build is keiyoushi's. Extensions compile against the `stub` module: keiyoushi's extensions-lib
-plus the preview series and chapter metadata and `Page.backgroundMusicUrl`. Sources build
+plus the preview series and chapter metadata and page music (`Page.musicKey`). Sources build
 core's models, and core hands the app only the members it has, so the extensions also run on apps
 without them.
 

@@ -95,21 +95,20 @@ interface SManga {
     var genres: List<String>
 
     /**
-     * Preferred reading mode provided by the source, or the majority from the source.
-     *
-     * Leave it `null` if the source provides entries of various modes and doesn't provide explicit data.
-     *
-     * @since tachiyomix 1.7
-     */
-    var readingMode: ReadingMode?
-
-    /**
      * Links to other sites about the manga, such as its official site or where to buy it.
      *
      * @see ExternalLink
      * @since tachiyomix 1.7
      */
     var externalLinks: List<ExternalLink>
+
+    /**
+     * Labelled information about the manga that has no property of its own. Defaults to an empty list.
+     *
+     * @see ExtraInfo
+     * @since tachiyomix 1.7
+     */
+    var extraInfo: List<ExtraInfo>
 
     /**
      * Ids of the manga on trackers, keyed by tracker.
@@ -131,6 +130,15 @@ interface SManga {
      * @since tachiyomix 1.7
      */
     var stats: Stats
+
+    /**
+     * Preferred reading mode provided by the source, or the majority from the source.
+     *
+     * Leave it `null` if the source provides entries of various modes and doesn't provide explicit data.
+     *
+     * @since tachiyomix 1.7
+     */
+    var readingMode: ReadingMode?
 
     var update_strategy: UpdateStrategy
 
@@ -174,6 +182,18 @@ interface SManga {
         val label: String,
         val url: String,
         val language: String? = null,
+    )
+
+    /**
+     * Entry of [SManga.extraInfo].
+     *
+     * @property label What the value is, shown to the user as given.
+     * @property value Value of the entry, shown to the user as given.
+     * @since tachiyomix 1.7
+     */
+    class ExtraInfo(
+        val label: String,
+        val value: String,
     )
 
     /**
@@ -243,8 +263,24 @@ interface SManga {
         const val COMPLETED = 2
         const val LICENSED = 3
         const val PUBLISHING_FINISHED = 4
+
+        /** The manga's publication stopped before its planned end. */
         const val CANCELLED = 5
         const val ON_HIATUS = 6
+
+        /**
+         * The source stopped releasing the manga, while its publication goes on.
+         *
+         * @since tachiyomix 1.7
+         */
+        const val DROPPED = 7
+
+        /**
+         * The manga is announced but hasn't started publishing.
+         *
+         * @since tachiyomix 1.7
+         */
+        const val UPCOMING = 8
 
         fun create(): SManga = throw Exception("Stub!")
     }

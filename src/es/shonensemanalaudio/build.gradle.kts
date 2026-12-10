@@ -8,7 +8,7 @@ keiyoushi {
     // Own package and name, so it installs alongside keiyoushi's Shonen Semanal and its source ID differs.
     name = "Shonen Semanal Audio"
     pkgName = "es.shonensemanalaudio"
-    versionCode = 1
+    versionCode = 2
     contentWarning = ContentWarning.SAFE
     libVersion = "1.6"
 

@@ -105,7 +105,7 @@ abstract class ShonenSemanalAudio : KeiSource() {
             ?.parseAs<ReaderChapterDto>()
             ?.trackPerPage(images.size)
         return images.mapIndexed { index, imageUrl ->
-            Page(index, imageUrl = imageUrl, backgroundMusicUrl = music?.getOrNull(index))
+            Page(index, imageUrl = imageUrl, musicKey = music?.getOrNull(index))
         }
     }
 
