@@ -67,21 +67,41 @@ class Manga(
     private val communityArtists: List<Author> = emptyList(),
     private val synopsis: String = "",
     private val curationTagList: List<CurationTag> = emptyList(),
+    // The info API only: followers and the age rating
+    private val favoriteCount: Long? = null,
+    private val age: Age? = null,
 ) {
     fun toSManga(mType: String) = SManga.create().apply {
         title = titleName
         description = synopsis
         thumbnail_url = thumbnailUrl
         url = "/$mType/list?titleId=$titleId"
-        author = communityArtists.joinToString { it.name }
+        // Writers and original authors, then illustrators, as the site credits them
+        author = communityArtists.filterNot { it.artistTypeList == listOf(PAINTER) }.joinToString { it.name }
+        artist = communityArtists.filter { PAINTER in it.artistTypeList }.joinToString { it.name }.ifEmpty { null }
         status = when {
             rest -> SManga.ON_HIATUS
             finished -> SManga.COMPLETED
             else -> SManga.ONGOING
         }
         genres = curationTagList.map { it.tagName }
+        stats = SManga.Stats(followers = favoriteCount)
+        contentRating = when (age?.type) {
+            "ALL" -> SManga.ContentRating.Everyone
+            "RATE_12", "RATE_15" -> SManga.ContentRating.Teen
+            "RATE_18" -> SManga.ContentRating.Adults
+            else -> null
+        }
     }
 }
+
+// ALL, RATE_12, RATE_15, RATE_18 or NONE
+@Serializable
+class Age(
+    val type: String,
+)
+
+private const val PAINTER = "ARTIST_PAINTER"
 
 @Serializable
 class CurationTag(
@@ -91,4 +111,5 @@ class CurationTag(
 @Serializable
 class Author(
     val name: String,
+    val artistTypeList: List<String> = emptyList(),
 )

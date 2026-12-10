@@ -33,6 +33,14 @@ class Episode(
 class TitleHome(
     val title: TitleInfo? = null,
     val challengeTitle: TitleInfo? = null,
+    val tag: TitleTags? = null,
+) {
+    val info: TitleInfo? get() = title ?: challengeTitle
+}
+
+@Serializable
+class TitleTags(
+    val tagList: List<String> = emptyList(),
 )
 
 @Serializable
@@ -42,6 +50,10 @@ class TitleInfo(
     val contentRating: String? = null,
     val mature: Boolean = false,
     val regionalContentRatingMap: Map<String, String> = emptyMap(),
+    // Originals: the localized status line ("On hiatus", "New Episode Every Monday")
+    val titleStatusString: String? = null,
+    // Canvas: SERIES, REST or TERMINATION
+    val restTerminationStatus: String? = null,
 )
 
 @Serializable

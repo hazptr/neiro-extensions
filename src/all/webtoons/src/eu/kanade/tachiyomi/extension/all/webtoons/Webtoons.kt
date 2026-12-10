@@ -280,21 +280,21 @@ abstract class Webtoons :
                 ?: detailElement?.selectFirst(".author_area")?.ownText()
             artist = detailElement?.selectFirst(".author:nth-of-type(2)")?.ownText()
                 ?: detailElement?.selectFirst(".author_area")?.ownText() ?: author
-            genres = detailElement?.select(".genre").orEmpty().map { it.text() }
+            genres = (detailElement?.select(".genre").orEmpty().map { it.text() } + titleHome?.tag?.tagList.orEmpty()).distinct()
             description = infoElement?.selectFirst("p.summary")?.text()
-            status = with(infoElement?.selectFirst("p.day_info")?.text().orEmpty()) {
-                when {
-                    contains("UP") || contains("EVERY") || contains("NOUVEAU") -> SManga.ONGOING
-                    contains("END") || contains("COMPLETED") || contains("TERMINÉ") -> SManga.COMPLETED
-                    else -> SManga.UNKNOWN
-                }
+            // The desktop page marks finished series with an icon and keeps the schedule of paused ones;
+            // only the mobile page says a series is on hiatus
+            status = when {
+                titleHome?.info?.isOnHiatus() == true -> SManga.ON_HIATUS
+                infoElement?.selectFirst("p.day_info .txt_ico_completed") != null -> SManga.COMPLETED
+                else -> SManga.ONGOING
             }
             language = lang
             originalLanguage = document.selectFirst("script:containsData(sourceLanguage)")?.data()
                 ?.let { SOURCE_LANGUAGE_REGEX.find(it)?.groupValues?.get(1) }?.let(SOURCE_LANGUAGES::get)
             readingMode = SManga.ReadingMode.LongStrip
-            stats = SManga.Stats(views = titleHome?.readCount, followers = titleHome?.favoriteCount)
-            contentRating = titleHome?.contentRating()
+            stats = SManga.Stats(views = titleHome?.info?.readCount, followers = titleHome?.info?.favoriteCount)
+            contentRating = titleHome?.info?.contentRating()
             banner = document.selectFirst(".detail_bg[style]")?.attr("style")
                 ?.let { BACKGROUND_URL_REGEX.find(it)?.groupValues?.get(1) }
             thumbnail_url = run {
@@ -321,18 +321,20 @@ abstract class Webtoons :
     }
 
     // The desktop page only has rounded, localized counts ("143,5JT", "697.9萬"); the mobile page has them exact,
-    // and the age rating.
-    private suspend fun fetchTitleHome(desktopUrl: String): TitleInfo? {
+    // the age rating, the tags and whether the series is on hiatus.
+    private suspend fun fetchTitleHome(desktopUrl: String): TitleHome? {
         val url = desktopUrl.toHttpUrl().newBuilder().host(mobileUrl.toHttpUrl().host).build()
         return try {
             client.get(url, mobileHeaders, Fetch.DOCUMENT).parseAs<TitleHome> {
                 TITLE_HOME_DTO_REGEX.find(it)!!.groupValues[1]
-            }.let { it.title ?: it.challengeTitle }
+            }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             null
         }
     }
+
+    private fun TitleInfo.isOnHiatus() = restTerminationStatus == "REST" || titleStatusString in HIATUS_STATUSES
 
     // German and Spanish Originals carry only the mature flag. Canvas titles are rated per region group and the
     // reader's group takes another request, so they get the rating most groups share, the stricter one on a tie.
@@ -624,6 +626,9 @@ private val SOURCE_LANGUAGES = mapOf(
     "TRADITIONAL_CHINESE" to "zh-Hant",
     "GERMAN" to "de",
 )
+
+// Originals' status line when paused, in each of the site's languages
+private val HIATUS_STATUSES = setOf("On hiatus", "Hiatus", "หยุดพัก", "En pausa", "En pause", "暫時休刊", "In Pause")
 
 private val CONTENT_RATINGS = listOf("ALL_AGES", "TEEN", "YOUNG_ADULT", "MATURE")
 

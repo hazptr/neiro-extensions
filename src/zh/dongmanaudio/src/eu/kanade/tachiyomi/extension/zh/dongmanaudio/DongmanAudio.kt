@@ -12,6 +12,9 @@ import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.asJsoup
 import keiyoushi.utils.tryParseDate
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
@@ -80,17 +83,27 @@ abstract class DongmanAudio : KeiSource() {
         chapters: List<SChapter>,
         fetchDetails: Boolean,
         fetchChapters: Boolean,
-    ): SMangaUpdate {
+    ): SMangaUpdate = coroutineScope {
+        val onHiatus = async { fetchDetails && isOnHiatus(manga) }
         val document = client.get(getMangaUrl(manga), Fetch.DOCUMENT).asJsoup()
 
-        val updatedManga = mangaDetailsParse(document).apply { url = manga.url }
+        val updatedManga = mangaDetailsParse(document, onHiatus.await()).apply { url = manga.url }
 
-        if (!fetchChapters) return SMangaUpdate(updatedManga, chapters)
-
-        return SMangaUpdate(updatedManga, chapterListParse(document))
+        SMangaUpdate(updatedManga, if (fetchChapters) chapterListParse(document) else chapters)
     }
 
-    private fun mangaDetailsParse(document: Document): SManga {
+    // Only the mobile page says a series is on hiatus; the desktop one keeps its schedule
+    private suspend fun isOnHiatus(manga: SManga): Boolean {
+        val url = getMangaUrl(manga).toHttpUrl().newBuilder().host(MOBILE_HOST).build()
+        return try {
+            client.get(url, Fetch.DOCUMENT).asJsoup().selectFirst(".info_update .ico_hiatus_cn") != null
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            false
+        }
+    }
+
+    private fun mangaDetailsParse(document: Document, onHiatus: Boolean): SManga {
         val detailElement = document.selectFirst(".detail_header .info")
         val infoElement = document.selectFirst("#_asideDetail")
 
@@ -105,6 +118,7 @@ abstract class DongmanAudio : KeiSource() {
             description = infoElement?.selectFirst("p.summary")?.text()
             status = with(infoElement?.selectFirst("p.day_info")?.text().orEmpty()) {
                 when {
+                    onHiatus -> SManga.ON_HIATUS
                     contains("更新") -> SManga.ONGOING
                     contains("完结") -> SManga.COMPLETED
                     else -> SManga.UNKNOWN
@@ -185,3 +199,5 @@ abstract class DongmanAudio : KeiSource() {
 
     private val bgmRegex = Regex("""["']?source["']?\s*:\s*["']([^"']+)["']""")
 }
+
+private const val MOBILE_HOST = "m.dongmanmanhua.cn"
