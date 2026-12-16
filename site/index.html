@@ -108,7 +108,7 @@
       const el = document.createElement('div');
       el.className = 'card reveal ext';
       el.dataset.tilt = '8';
-      const langs = [...new Set(ext.sources.map((s) => s.lang))];
+      const langs = [...new Set(ext.sources.map((s) => s.language))];
       el.innerHTML = `
         <div class="art"><img alt="" loading="lazy">${ext.audio ? '<span class="badge" title="Plays background music">♪</span>' : ''}</div>
         <div>
@@ -116,15 +116,16 @@
           <p></p>
           <div class="meta"></div>
         </div>`;
-      el.querySelector('img').src = `${BASE}/icon/${ext.pkg}.png`;
+      el.querySelector('img').src = ext.resources.iconUrl;
       el.querySelector('h3').textContent = ext.name.replace(/^Tachiyomi: /, '');
       el.querySelector('p').textContent = langs.length > 3
         ? `${langs.length} languages: ${langs.slice(0, 3).map(langName).join(', ')} and more`
         : langs.map(langName).join(', ');
       const meta = el.querySelector('.meta');
-      const chips = [`v${ext.version}`];
+      const chips = [`v${ext.versionName}`];
       if (ext.audio) chips.unshift('♪ Music');
-      if (ext.nsfw) chips.push('18+');
+      if (ext.contentWarning === 'CONTENT_WARNING_NSFW') chips.push('18+');
+      if (ext.contentWarning === 'CONTENT_WARNING_MIXED') chips.push('Mixed');
       for (const text of chips) {
         const chip = document.createElement('span');
         chip.className = text.startsWith('♪') ? 'chip accent' : 'chip';
@@ -133,15 +134,16 @@
       }
       const apk = document.createElement('a');
       apk.className = 'chip';
-      apk.href = `${BASE}/apk/${ext.apk}`;
+      apk.href = ext.resources.apkUrl;
       apk.textContent = 'APK';
       meta.append(apk);
       return el;
     }
 
-    fetch(STORE)
+    fetch(`${BASE}/index.json`)
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then((extensions) => {
+      .then((index) => {
+        const extensions = index.extensionList?.extensions ?? [];
         const list = document.getElementById('list');
         extensions.sort((a, b) => (b.audio || 0) - (a.audio || 0) || a.name.localeCompare(b.name));
         list.replaceChildren(...extensions.map(card));
