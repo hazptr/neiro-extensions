@@ -1,6 +1,6 @@
 # neiro-extensions
 
-Extensions for [Neiro](https://github.com/hazptr/neiro), a Mihon fork that plays background music
+Extensions for [Neiro](https://github.com/hazptr/neiro), a manga reader that plays background music
 provided by a source. It holds four extensions:
 
 - **Webtoons.com Audio** (`eu.kanade.tachiyomi.extension.all.webtoonsaudio`): the Webtoons.com
